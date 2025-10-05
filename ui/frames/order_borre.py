@@ -3,28 +3,89 @@ from typing import Any, Dict, Optional
 
 from core.sorting import next_step
 from core.state import GameState, reset_state
+from core.strings import SELECTION_SORT_COPY
 from ui.widgets import BorrePanel
 
 
 class OrderBorreFrame(tk.Frame):
-    SLOT_COUNT = 6
     CANVAS_WIDTH = 520
     CANVAS_HEIGHT = 360
     SLOT_PADDING = 24
     SLOT_GAP = 12
-    BAR_FILL = "#7aa5ff"
-    BAR_MIN_FILL = "#ffce6b"
-    BAR_COMPARE_FILL = "#5ed3f3"
-    BAR_OUTLINE = "#1f3763"
-    BAR_SELECTED_OUTLINE = "#ff7a45"
-    SLOT_OUTLINE = "#b6bbc7"
-    SLOT_ACTIVE_OUTLINE = "#4359d8"
+
+    THEMES = {
+        "normal": {
+            "panel_bg": "#ffffff",
+            "content_bg": "#ffffff",
+            "canvas_bg": "#f1f3f9",
+            "text": "#101828",
+            "bar_fill": "#7aa5ff",
+            "bar_outline": "#1f3763",
+            "bar_compare_fill": "#5ed3f3",
+            "bar_min_fill": "#ffce6b",
+            "bar_text": "#0f1d33",
+            "selected_outline": "#ff7a45",
+            "slot_outline": "#b6bbc7",
+            "slot_active_outline": "#4359d8",
+            "slot_completed_outline": "#9ca3b5",
+            "button_bg": "#ffffff",
+            "button_fg": "#101828",
+            "button_accent": "#dce4ff",
+        },
+        "high": {
+            "panel_bg": "#0f172a",
+            "content_bg": "#0f172a",
+            "canvas_bg": "#111827",
+            "text": "#f8fafc",
+            "bar_fill": "#38bdf8",
+            "bar_outline": "#e2e8f0",
+            "bar_compare_fill": "#22d3ee",
+            "bar_min_fill": "#facc15",
+            "bar_text": "#0f172a",
+            "selected_outline": "#fb7185",
+            "slot_outline": "#475569",
+            "slot_active_outline": "#facc15",
+            "slot_completed_outline": "#1e293b",
+            "button_bg": "#1f2937",
+            "button_fg": "#f8fafc",
+            "button_accent": "#334155",
+        },
+    }
+
+    FONT_VARIANTS = {
+        "s": {
+            "title": ("Arial", 16, "bold"),
+            "counter": ("Arial", 9),
+            "button": ("Arial", 10),
+            "token": ("Arial", 11, "bold"),
+        },
+        "m": {
+            "title": ("Arial", 18, "bold"),
+            "counter": ("Arial", 10),
+            "button": ("Arial", 11),
+            "token": ("Arial", 12, "bold"),
+        },
+        "l": {
+            "title": ("Arial", 20, "bold"),
+            "counter": ("Arial", 12),
+            "button": ("Arial", 13),
+            "token": ("Arial", 14, "bold"),
+        },
+    }
 
     def __init__(self, parent, controller):
         super().__init__(parent)
         self.controller = controller
 
-        self.state: GameState = reset_state(num_items=self.SLOT_COUNT)
+        self.slot_count = 6
+        self.contrast_mode = "normal"
+        self.font_variant = "m"
+        self.theme = self.THEMES[self.contrast_mode]
+        self.current_fonts = self.FONT_VARIANTS[self.font_variant]
+
+        self.state: GameState = reset_state(num_items=self.slot_count)
+        self.state.font_scale = False
+        self.state.high_contrast = False
         self.selected_token: Optional[int] = None
         self.current_compare: Optional[int] = None
 
@@ -33,46 +94,73 @@ class OrderBorreFrame(tk.Frame):
 
         self.borre_panel = BorrePanel(self)
         self.borre_panel.grid(row=0, column=0, sticky="nsw")
-        self.borre_panel.set_dialog("Pulsa Siguiente paso para comenzar.", mood="neutral")
 
-        content = tk.Frame(self, padx=28, pady=28)
-        content.grid(row=0, column=1, sticky="nsew")
-        content.grid_rowconfigure(1, weight=1)
-        content.grid_columnconfigure(0, weight=1)
+        self.content_frame = tk.Frame(self, padx=28, pady=28)
+        self.content_frame.grid(row=0, column=1, sticky="nsew")
+        self.content_frame.grid_rowconfigure(1, weight=1)
+        self.content_frame.grid_columnconfigure(0, weight=1)
 
-        header = tk.Frame(content)
-        header.grid(row=0, column=0, sticky="ew", pady=(0, 16))
+        self.header_frame = tk.Frame(self.content_frame)
+        self.header_frame.grid(row=0, column=0, sticky="ew", pady=(0, 16))
 
-        title = tk.Label(header, text="Ayuda a ordenar a Borre", font=("Arial", 18, "bold"))
-        title.pack(side="left")
+        self.title_label = tk.Label(self.header_frame, text="Ayuda a ordenar a Borre", font=("Arial", 18, "bold"))
+        self.title_label.pack(side="left")
 
-        counters = tk.Frame(header)
-        counters.pack(side="right")
+        self.counters_frame = tk.Frame(self.header_frame)
+        self.counters_frame.pack(side="right")
 
         self.comparisons_var = tk.StringVar()
         self.swaps_var = tk.StringVar()
         self.steps_var = tk.StringVar()
 
-        tk.Label(counters, textvariable=self.comparisons_var, font=("Arial", 10)).pack(side="left", padx=8)
-        tk.Label(counters, textvariable=self.swaps_var, font=("Arial", 10)).pack(side="left", padx=8)
-        tk.Label(counters, textvariable=self.steps_var, font=("Arial", 10)).pack(side="left", padx=8)
+        self.counter_labels = []
+        for var in (self.comparisons_var, self.swaps_var, self.steps_var):
+            label = tk.Label(self.counters_frame, textvariable=var, font=("Arial", 10))
+            label.pack(side="left", padx=8)
+            self.counter_labels.append(label)
 
         self.canvas = tk.Canvas(
-            content,
+            self.content_frame,
             width=self.CANVAS_WIDTH,
             height=self.CANVAS_HEIGHT,
-            bg="#f1f3f9",
+            bg=self.theme["canvas_bg"],
             highlightthickness=0,
         )
         self.canvas.grid(row=1, column=0, sticky="nsew")
 
-        controls = tk.Frame(content)
-        controls.grid(row=2, column=0, sticky="ew", pady=(16, 0))
-        controls.columnconfigure((0, 1, 2), weight=1)
+        self.controls_frame = tk.Frame(self.content_frame)
+        self.controls_frame.grid(row=2, column=0, sticky="ew", pady=(16, 0))
+        self.controls_frame.columnconfigure((0, 1, 2), weight=1)
 
-        tk.Button(controls, text="Siguiente paso", command=self._on_next_step).grid(row=0, column=0, padx=4)
-        tk.Button(controls, text="Reiniciar", command=self._on_reset).grid(row=0, column=1, padx=4)
-        tk.Button(controls, text="Pista", command=self._on_hint).grid(row=0, column=2, padx=4)
+        self.control_buttons = []
+        self.next_button = tk.Button(self.controls_frame, text="Siguiente paso", command=self._on_next_step)
+        self.next_button.grid(row=0, column=0, padx=4)
+        self.control_buttons.append(self.next_button)
+        self.reset_button = tk.Button(self.controls_frame, text="Reiniciar", command=self._on_reset)
+        self.reset_button.grid(row=0, column=1, padx=4)
+        self.control_buttons.append(self.reset_button)
+        self.hint_button = tk.Button(self.controls_frame, text="Pista", command=self._on_hint)
+        self.hint_button.grid(row=0, column=2, padx=4)
+        self.control_buttons.append(self.hint_button)
+
+        self.item_count_var = tk.IntVar(value=self.slot_count)
+        self.item_buttons = []
+        self.item_switch = tk.Frame(self.controls_frame)
+        self.item_switch.grid(row=1, column=0, columnspan=3, pady=(12, 0))
+        self.item_label = tk.Label(self.item_switch, text="Fichas para el reinicio:")
+        self.item_label.pack(side="left", padx=(0, 8))
+        for label, value in (("6 fichas", 6), ("8 fichas", 8)):
+            btn = tk.Radiobutton(
+                self.item_switch,
+                text=label,
+                variable=self.item_count_var,
+                value=value,
+                command=self._on_item_count_change,
+                indicatoron=False,
+                width=10,
+            )
+            btn.pack(side="left", padx=4)
+            self.item_buttons.append(btn)
 
         self.slot_rects = []
         self.slot_positions = []
@@ -80,60 +168,131 @@ class OrderBorreFrame(tk.Frame):
         self.max_bar_height = self.CANVAS_HEIGHT - 120
 
         self._draw_slots()
-        self._redraw_tokens()
+        self.apply_accessibility(self.contrast_mode, self.font_variant)
+        self.borre_panel.set_dialog(SELECTION_SORT_COPY["intro"], mood="neutral")
         self._update_counters()
         self._update_canvas_markers()
+
+    def apply_accessibility(self, contrast: str, size: str) -> None:
+        """Receive accessibility preferences from the app root."""
+        self.contrast_mode = contrast if contrast in self.THEMES else "normal"
+        self.font_variant = size if size in self.FONT_VARIANTS else "m"
+        self.theme = self.THEMES[self.contrast_mode]
+        self.current_fonts = self.FONT_VARIANTS[self.font_variant]
+
+        self.state.high_contrast = self.contrast_mode == "high"
+        self.state.font_scale = self.font_variant == "l"
+
+        self._apply_theme()
+        self._apply_fonts()
+        self._redraw_tokens()
+        self._update_canvas_markers()
+
+    def _apply_theme(self) -> None:
+        palette = self.theme
+
+        self.configure(bg=palette["panel_bg"])
+        self.content_frame.configure(bg=palette["content_bg"])
+        self.header_frame.configure(bg=palette["content_bg"])
+        self.counters_frame.configure(bg=palette["content_bg"])
+        self.controls_frame.configure(bg=palette["content_bg"])
+        self.item_switch.configure(bg=palette["content_bg"])
+
+        self.title_label.configure(bg=palette["content_bg"], fg=palette["text"])
+        self.item_label.configure(bg=palette["content_bg"], fg=palette["text"])
+        for label in self.counter_labels:
+            label.configure(bg=palette["content_bg"], fg=palette["text"])
+
+        self.canvas.configure(bg=palette["canvas_bg"])
+
+        for btn in self.control_buttons:
+            btn.configure(
+                bg=palette["button_bg"],
+                fg=palette["button_fg"],
+                activebackground=palette["button_bg"],
+                activeforeground=palette["button_fg"],
+            )
+
+        for btn in self.item_buttons:
+            btn.configure(
+                bg=palette["button_bg"],
+                fg=palette["button_fg"],
+                activebackground=palette["button_bg"],
+                activeforeground=palette["button_fg"],
+                selectcolor=palette["button_accent"],
+            )
+
+        self.borre_panel.apply_preferences(
+            high_contrast=self.contrast_mode == "high",
+            font_variant=self.font_variant,
+        )
+
+    def _apply_fonts(self) -> None:
+        fonts = self.current_fonts
+        self.title_label.configure(font=fonts["title"])
+        self.item_label.configure(font=fonts["counter"])
+        for label in self.counter_labels:
+            label.configure(font=fonts["counter"])
+        for btn in self.control_buttons:
+            btn.configure(font=fonts["button"])
+        for btn in self.item_buttons:
+            btn.configure(font=fonts["button"])
 
     def _on_next_step(self) -> None:
         result = next_step(self.state)
         self._handle_step_result(result)
 
     def _on_reset(self) -> None:
-        self.state = reset_state(num_items=self.SLOT_COUNT)
+        self.slot_count = self.item_count_var.get()
+        self.state = reset_state(
+            num_items=self.slot_count,
+            font_scale=self.font_variant == "l",
+            high_contrast=self.contrast_mode == "high",
+        )
         self.selected_token = None
         self.current_compare = None
+        self._draw_slots()
         self._redraw_tokens()
         self._update_counters()
         self._update_canvas_markers()
-        self.borre_panel.set_dialog("Arreglo mezclado. Pulsa Siguiente paso para iniciar.", mood="neutral")
+        self.borre_panel.set_dialog(SELECTION_SORT_COPY["intro"], mood="neutral")
 
     def _on_hint(self) -> None:
         if self.state.mode == "finished":
-            self.borre_panel.set_dialog("Todo listo, el arreglo ya esta ordenado.", mood="good")
+            self.borre_panel.set_dialog(SELECTION_SORT_COPY["closing"], mood="good")
             return
         if 0 <= self.state.min_index < len(self.state.items):
             value = self.state.items[self.state.min_index]
-            self.borre_panel.set_dialog(
-                f"Busca la ficha con valor {value} para la posicion {self.state.i}.",
-                mood="warn",
-            )
+            hint = f"{SELECTION_SORT_COPY['hint']} Valor {value} para i={self.state.i}."
+            self.borre_panel.set_dialog(hint, mood="warn")
         else:
-            self.borre_panel.set_dialog("Completa el primer paso para buscar el minimo.", mood="neutral")
+            self.borre_panel.set_dialog(SELECTION_SORT_COPY["instruction"], mood="neutral")
+
+    def _on_item_count_change(self) -> None:
+        count = self.item_count_var.get()
+        self.borre_panel.set_dialog(f"Usaremos {count} fichas al reiniciar.", mood="neutral")
 
     def _handle_step_result(self, result: Dict[str, Any]) -> None:
         step_type = result.get("type")
 
         if step_type == "setup":
             self.current_compare = result.get("j")
-            self.borre_panel.set_dialog("Analiza las fichas y busca la minima.", mood="neutral")
+            self.borre_panel.set_dialog(SELECTION_SORT_COPY["instruction"], mood="neutral")
         elif step_type == "compare":
             self.current_compare = result.get("j")
-            self.borre_panel.set_dialog(
-                f"Comparando indice {result.get('j')} con el minimo actual.",
-                mood="neutral",
-            )
+            self.borre_panel.set_dialog(SELECTION_SORT_COPY["feedback_compare"], mood="neutral")
         elif step_type == "swap":
             self.current_compare = None
             self.selected_token = None
-            self.borre_panel.set_dialog("Intercambio completado. Pasemos al siguiente indice.", mood="good")
+            self.borre_panel.set_dialog(SELECTION_SORT_COPY["feedback_swap"], mood="good")
         elif step_type == "advance":
             self.current_compare = None
             self.selected_token = None
-            self.borre_panel.set_dialog("La ficha ya estaba correcta. Avanzando.", mood="neutral")
+            self.borre_panel.set_dialog(SELECTION_SORT_COPY["instruction"], mood="neutral")
         elif step_type == "finished":
             self.current_compare = None
             self.selected_token = None
-            self.borre_panel.set_dialog("Orden logrado. Buen trabajo.", mood="good")
+            self.borre_panel.set_dialog(SELECTION_SORT_COPY["closing"], mood="good")
         else:
             self.current_compare = None
 
@@ -145,13 +304,19 @@ class OrderBorreFrame(tk.Frame):
         self._update_canvas_markers()
 
     def _draw_slots(self) -> None:
+        self.canvas.delete("slot")
         self.slot_rects.clear()
         self.slot_positions.clear()
-        slot_width = (self.CANVAS_WIDTH - 2 * self.SLOT_PADDING - (self.SLOT_COUNT - 1) * self.SLOT_GAP) / self.SLOT_COUNT
+
+        slot_width = (
+            self.CANVAS_WIDTH
+            - 2 * self.SLOT_PADDING
+            - (self.slot_count - 1) * self.SLOT_GAP
+        ) / self.slot_count
         slot_width = max(slot_width, 30)
         top_y = self.base_line - self.max_bar_height - 10
 
-        for idx in range(self.SLOT_COUNT):
+        for idx in range(self.slot_count):
             x0 = self.SLOT_PADDING + idx * (slot_width + self.SLOT_GAP)
             x1 = x0 + slot_width
             rect_id = self.canvas.create_rectangle(
@@ -159,7 +324,7 @@ class OrderBorreFrame(tk.Frame):
                 top_y,
                 x1,
                 self.base_line,
-                outline=self.SLOT_OUTLINE,
+                outline=self.theme["slot_outline"],
                 width=2,
                 dash=(3, 4),
                 tags=("slot", f"slot-{idx}"),
@@ -174,34 +339,36 @@ class OrderBorreFrame(tk.Frame):
         items = self.state.items
         if not items:
             return
+
         max_value = max(items)
         if max_value == 0:
             max_value = 1
 
+        fonts = self.current_fonts
+
         for idx, value in enumerate(items):
             x0, x1 = self.slot_positions[idx]
-            width = x1 - x0
             height = (value / max_value) * self.max_bar_height
             height = max(height, 24)
             y1 = self.base_line
             y0 = y1 - height
 
-            rect = self.canvas.create_rectangle(
+            self.canvas.create_rectangle(
                 x0 + 6,
                 y0,
                 x1 - 6,
                 y1,
-                fill=self.BAR_FILL,
-                outline=self.BAR_OUTLINE,
+                fill=self.theme["bar_fill"],
+                outline=self.theme["bar_outline"],
                 width=2,
                 tags=("token", f"token-{idx}", f"rect-{idx}"),
             )
-            text = self.canvas.create_text(
+            self.canvas.create_text(
                 (x0 + x1) / 2,
                 y0 + height / 2,
                 text=str(value),
-                font=("Arial", 12, "bold"),
-                fill="#0f1d33",
+                font=fonts["token"],
+                fill=self.theme["bar_text"],
                 tags=("token", f"token-{idx}", f"label-{idx}"),
             )
 
@@ -214,32 +381,38 @@ class OrderBorreFrame(tk.Frame):
 
     def _update_canvas_markers(self) -> None:
         items = self.state.items
+        palette = self.theme
+
         for idx in range(len(items)):
-            fill = self.BAR_FILL
+            fill = palette["bar_fill"]
+            outline = palette["bar_outline"]
             if idx == self.state.min_index and self.state.mode != "finished":
-                fill = self.BAR_MIN_FILL
+                fill = palette["bar_min_fill"]
             if idx == self.current_compare:
-                fill = self.BAR_COMPARE_FILL
-            self.canvas.itemconfigure(f"rect-{idx}", fill=fill, outline=self.BAR_OUTLINE, width=2)
+                fill = palette["bar_compare_fill"]
+            self.canvas.itemconfigure(f"rect-{idx}", fill=fill, outline=outline, width=2)
+            self.canvas.itemconfigure(f"label-{idx}", fill=palette["bar_text"])
 
         if self.selected_token is not None and self.selected_token < len(items):
-            self.canvas.itemconfigure(f"rect-{self.selected_token}", outline=self.BAR_SELECTED_OUTLINE, width=3)
+            self.canvas.itemconfigure(
+                f"rect-{self.selected_token}",
+                outline=palette["selected_outline"],
+                width=3,
+            )
 
         for idx, rect_id in enumerate(self.slot_rects):
-            outline = self.SLOT_OUTLINE
+            outline = palette["slot_outline"]
             width = 2
             if self.state.mode != "finished" and idx == self.state.i:
-                outline = self.SLOT_ACTIVE_OUTLINE
+                outline = palette["slot_active_outline"]
                 width = 3
             elif idx < self.state.i:
-                outline = "#9ca3b5"
+                outline = palette["slot_completed_outline"]
             self.canvas.itemconfigure(rect_id, outline=outline, width=width)
 
     def _on_token_click(self, event: tk.Event) -> None:
         idx = self._extract_index_from_event(event, prefix="token-")
-        if idx is None:
-            return
-        if idx >= len(self.state.items):
+        if idx is None or idx >= len(self.state.items):
             return
         self.selected_token = idx
         value = self.state.items[idx]
@@ -254,19 +427,23 @@ class OrderBorreFrame(tk.Frame):
 
     def _handle_slot_tap(self, slot_index: int) -> None:
         if self.state.mode == "finished":
-            self.borre_panel.set_dialog("El minijuego ya termino.", mood="good")
+            self.borre_panel.set_dialog(SELECTION_SORT_COPY["closing"], mood="good")
             return
         if self.selected_token is None:
-            self.borre_panel.set_dialog("Selecciona primero una ficha.", mood="warn")
+            self.borre_panel.set_dialog(SELECTION_SORT_COPY["instruction"], mood="warn")
             return
         if slot_index != self.state.i:
-            self.borre_panel.set_dialog("Ese slot no esta activo todavia.", mood="warn")
+            self.borre_panel.set_dialog(SELECTION_SORT_COPY["instruction"], mood="warn")
             return
         if self.state.j < len(self.state.items):
-            self.borre_panel.set_dialog("Aun faltan comparaciones antes del intercambio.", mood="warn")
+            self.borre_panel.set_dialog(SELECTION_SORT_COPY["instruction"], mood="warn")
             return
         if self.selected_token != self.state.min_index:
-            self.borre_panel.set_dialog("Busca la ficha minima antes de colocarla.", mood="warn")
+            value = self.state.items[self.state.min_index]
+            self.borre_panel.set_dialog(
+                f"{SELECTION_SORT_COPY['hint']} Valor {value} para i={self.state.i}.",
+                mood="warn",
+            )
             return
 
         result = next_step(self.state)

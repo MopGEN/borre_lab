@@ -12,7 +12,15 @@ class AppRoot(tk.Tk):
         self.title("Borre Lab")
         self.geometry("960x640")
 
-        self.toolbar = Toolbar(self)
+        self.contrast_mode = "normal"
+        self.size_mode = "m"
+        self.active_frame_name = None
+
+        self.toolbar = Toolbar(
+            self,
+            on_contrast_change=self._on_contrast_change,
+            on_size_change=self._on_size_change,
+        )
         self.toolbar.pack(side="top", fill="x")
 
         container = tk.Frame(self)
@@ -25,6 +33,7 @@ class AppRoot(tk.Tk):
             frame = F(container, self)
             self.frames[F.__name__] = frame
             frame.grid(row=0, column=0, sticky="nsew")
+            self._apply_accessibility_to_frame(frame)
 
         self.show_frame("MenuFrame")
         self.bind("<Escape>", lambda e: self.destroy())
@@ -32,9 +41,28 @@ class AppRoot(tk.Tk):
     def show_frame(self, frame_name: str):
         frame = self.frames.get(frame_name)
         if frame:
+            self.active_frame_name = frame_name
             frame.tkraise()
+            self._apply_accessibility_to_frame(frame)
         else:
             print(f"[warn] frame '{frame_name}' no encontrado")
+
+    def _apply_accessibility_to_frame(self, frame):
+        handler = getattr(frame, "apply_accessibility", None)
+        if callable(handler):
+            handler(self.contrast_mode, self.size_mode)
+
+    def _apply_accessibility_to_all(self):
+        for frame in self.frames.values():
+            self._apply_accessibility_to_frame(frame)
+
+    def _on_contrast_change(self, mode: str):
+        self.contrast_mode = mode
+        self._apply_accessibility_to_all()
+
+    def _on_size_change(self, size: str):
+        self.size_mode = size
+        self._apply_accessibility_to_all()
 
 
 __all__ = ["AppRoot"]

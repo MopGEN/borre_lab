@@ -44,7 +44,7 @@ class Toolbar(tk.Frame):
         group = tk.Frame(self, bg="#eef1f5")
         group.pack(side="left", padx=(0, 24))
 
-        tk.Label(group, text="Tamano", font=("Arial", 10, "bold"), bg="#eef1f5").pack(side="left", padx=(0, 8))
+        tk.Label(group, text="Tamaño", font=("Arial", 10, "bold"), bg="#eef1f5").pack(side="left", padx=(0, 8))
         for label, value in (("S", "s"), ("M", "m"), ("L", "l")):
             tk.Radiobutton(
                 group,
