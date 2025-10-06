@@ -22,8 +22,18 @@ CALCULATOR_COPY = {
     "eval": "Resultado: {res}",
 }
 
+BUBBLE_SORT_COPY = {
+    "intro": "Hacemos burbujas: comparamos parejas y las grandes suben al final.",
+    "compare": "Comparando posiciones {left} y {right}.",
+    "swap": "Intercambio hecho, la ficha mayor se desplaza a la derecha.",
+    "pass_complete": "Terminamos una pasada. Seguimos con la siguiente.",
+    "finished": "Lista ordenada. Burbuja lista para usar en inventarios o rankings.",
+    "reset": "Nuevo tablero mezclado. Usa Siguiente paso para avanzar.",
+}
+
 __all__ = [
     "A11Y_TOGGLE_LABELS",
     "SELECTION_SORT_COPY",
     "CALCULATOR_COPY",
+    "BUBBLE_SORT_COPY",
 ]

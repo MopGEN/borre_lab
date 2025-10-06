@@ -1,8 +1,9 @@
 import tkinter as tk
-from ui.frames.menu import MenuFrame
 from ui.frames.calculator import CalculatorFrame
+from ui.frames.menu import MenuFrame
 from ui.frames.grapher import GrapherFrame
 from ui.frames.order_borre import OrderBorreFrame
+from ui.frames.bubble_borre import BubbleBorreFrame
 from ui.widgets import Toolbar
 
 
@@ -29,11 +30,14 @@ class AppRoot(tk.Tk):
         container.grid_columnconfigure(0, weight=1)
 
         self.frames = {}
-        for F in (MenuFrame, CalculatorFrame, GrapherFrame, OrderBorreFrame):
+        for F in (MenuFrame, CalculatorFrame, GrapherFrame, OrderBorreFrame, BubbleBorreFrame):
             frame = F(container, self)
             self.frames[F.__name__] = frame
             frame.grid(row=0, column=0, sticky="nsew")
             self._apply_accessibility_to_frame(frame)
+
+        if "BubbleBorreFrame" in self.frames:
+            self.frames["bubble"] = self.frames["BubbleBorreFrame"]
 
         self.show_frame("MenuFrame")
         self.bind("<Escape>", lambda e: self.destroy())

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass, field
-from typing import List
+from typing import List, Optional, Tuple
 
 
 MODES = ("idle", "selecting", "swapping", "finished")
@@ -24,6 +24,21 @@ class GameState:
     def __post_init__(self) -> None:
         if self.mode not in MODES:
             raise ValueError(f"Modo desconocido: {self.mode!r}. Debe ser uno de {MODES}.")
+
+
+@dataclass
+class BubbleState:
+    items: List[int] = field(default_factory=list)
+    i: int = 0
+    j: int = 0
+    pass_count: int = 0
+    comparisons: int = 0
+    swaps: int = 0
+    step_count: int = 0
+    finished: bool = False
+    pending_swap: Optional[Tuple[int, int]] = None
+    font_scale: bool = False
+    high_contrast: bool = False
 
 
 def _random_items(num_items: int) -> List[int]:
@@ -48,4 +63,18 @@ def reset_state(
     )
 
 
-__all__ = ["GameState", "reset_state", "MODES"]
+def reset_state_bubble(
+    num_items: int = 6,
+    *,
+    font_scale: bool = False,
+    high_contrast: bool = False,
+) -> BubbleState:
+    """Return a fresh bubble sort state with counters reset."""
+    return BubbleState(
+        items=_random_items(num_items),
+        font_scale=font_scale,
+        high_contrast=high_contrast,
+    )
+
+
+__all__ = ["GameState", "BubbleState", "reset_state", "reset_state_bubble", "MODES"]

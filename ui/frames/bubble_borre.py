@@ -1,0 +1,439 @@
+import tkinter as tk
+from typing import Dict, List, Optional, Set, Tuple
+
+from core.palette import (
+    HIGH_CONTRAST_THEME,
+    NORMAL_CONTRAST_THEME,
+    PADDING_LG,
+    PADDING_MD,
+    PADDING_SM,
+    TYPOGRAPHY_SCALE,
+)
+from core.sorting import next_step_bubble
+from core.state import BubbleState, reset_state_bubble
+from core.strings import BUBBLE_SORT_COPY
+from ui.widgets import BorrePanel
+
+
+class BubbleBorreFrame(tk.Frame):
+    """Visual bubble sort walkthrough with accessible controls."""
+
+    CANVAS_WIDTH = 540
+    CANVAS_HEIGHT = 320
+    CANVAS_PADDING = 36
+    BAR_GAP = 18
+
+    THEMES: Dict[str, Dict[str, str]] = {
+        "normal": {
+            "background": NORMAL_CONTRAST_THEME["background"],
+            "surface": NORMAL_CONTRAST_THEME["surface"],
+            "text": NORMAL_CONTRAST_THEME["text_primary"],
+            "text_muted": NORMAL_CONTRAST_THEME["text_secondary"],
+            "border": NORMAL_CONTRAST_THEME["border"],
+            "accent": NORMAL_CONTRAST_THEME["accent"],
+            "accent_on": NORMAL_CONTRAST_THEME["accent_on"],
+            "bar_fill": "#6CA0FF",
+            "bar_compare": "#5ED3F3",
+            "bar_swap": "#FF7A45",
+            "bar_pass": "#E0E7FF",
+            "bar_outline": "#23395B",
+            "bar_pass_outline": "#94A3B8",
+            "canvas_outline": "#D0D7E2",
+        },
+        "high": {
+            "background": HIGH_CONTRAST_THEME["background"],
+            "surface": HIGH_CONTRAST_THEME["surface"],
+            "text": HIGH_CONTRAST_THEME["text_primary"],
+            "text_muted": HIGH_CONTRAST_THEME["text_secondary"],
+            "border": HIGH_CONTRAST_THEME["border"],
+            "accent": HIGH_CONTRAST_THEME["accent"],
+            "accent_on": HIGH_CONTRAST_THEME["accent_on"],
+            "bar_fill": "#0891B2",
+            "bar_compare": "#FACC15",
+            "bar_swap": "#F97316",
+            "bar_pass": "#1E293B",
+            "bar_outline": "#E2E8F0",
+            "bar_pass_outline": "#FACC15",
+            "canvas_outline": "#F2F4F8",
+        },
+    }
+
+    def __init__(self, parent, controller):
+        super().__init__(parent)
+        self.controller = controller
+
+        self.contrast_mode = "normal"
+        self.font_variant = "m"
+        self.theme = self.THEMES[self.contrast_mode]
+        self.fonts: Dict[str, Tuple[str, int, str]] = {}
+
+        self.num_items_var = tk.IntVar(value=6)
+        self.state: BubbleState = reset_state_bubble(num_items=self.num_items_var.get())
+        self._last_event: Optional[Dict[str, object]] = None
+
+        self._shortcut_sequences = ("<Alt-m>", "<Alt-M>")
+        self._shortcut_bindings: List[Tuple[str, str]] = []
+        self._binding_root: Optional[tk.Misc] = None
+        self._shortcuts_registered = False
+
+        self.grid_rowconfigure(0, weight=1)
+        self.grid_columnconfigure(1, weight=1)
+
+        self.borre_panel = BorrePanel(self)
+        self.borre_panel.grid(row=0, column=0, sticky="nsw")
+
+        self.content_frame = tk.Frame(self, padx=PADDING_LG, pady=PADDING_LG)
+        self.content_frame.grid(row=0, column=1, sticky="nsew")
+        self.content_frame.grid_columnconfigure(0, weight=1)
+        self.content_frame.grid_rowconfigure(2, weight=1)
+
+        self.header_frame = tk.Frame(self.content_frame)
+        self.header_frame.grid(row=0, column=0, sticky="ew", pady=(0, PADDING_MD))
+        self.header_frame.grid_columnconfigure(1, weight=1)
+
+        self.nav_button = tk.Button(
+            self.header_frame,
+            text="← Menú principal",
+            command=self._go_to_menu,
+            takefocus=True,
+        )
+        self.nav_button.grid(row=0, column=0, padx=(0, PADDING_SM))
+
+        self.title_label = tk.Label(self.header_frame, text="Borre y la Burbuja")
+        self.title_label.grid(row=0, column=1, sticky="w")
+
+        self.counters_frame = tk.Frame(self.header_frame)
+        self.counters_frame.grid(row=0, column=2, sticky="e")
+
+        self.comparisons_var = tk.StringVar()
+        self.swaps_var = tk.StringVar()
+        self.pass_var = tk.StringVar()
+        self.steps_var = tk.StringVar()
+
+        self.counter_labels: List[tk.Label] = []
+        for var in (self.comparisons_var, self.swaps_var, self.pass_var, self.steps_var):
+            label = tk.Label(self.counters_frame, textvariable=var, anchor="e")
+            label.pack(side="left", padx=(0, PADDING_SM))
+            self.counter_labels.append(label)
+
+        self.controls_frame = tk.Frame(self.content_frame)
+        self.controls_frame.grid(row=1, column=0, sticky="ew", pady=(0, PADDING_MD))
+        self.controls_frame.grid_columnconfigure(3, weight=1)
+
+        self.size_label = tk.Label(self.controls_frame, text="Fichas:")
+        self.size_label.grid(row=0, column=0, sticky="w", padx=(0, PADDING_SM))
+
+        self.size_buttons: List[tk.Radiobutton] = []
+        for idx, count in enumerate((6, 8), start=1):
+            btn = tk.Radiobutton(
+                self.controls_frame,
+                text=str(count),
+                value=count,
+                variable=self.num_items_var,
+                command=self._on_num_items_change,
+                indicatoron=False,
+                takefocus=True,
+                highlightthickness=2,
+            )
+            btn.grid(row=0, column=idx, padx=(0, PADDING_SM), ipadx=12, ipady=6)
+            self.size_buttons.append(btn)
+
+        self.step_button = tk.Button(
+            self.controls_frame,
+            text="Siguiente paso",
+            command=self._handle_step,
+            takefocus=True,
+            highlightthickness=2,
+        )
+        self.step_button.grid(row=0, column=3, padx=(PADDING_MD, PADDING_SM))
+
+        self.reset_button = tk.Button(
+            self.controls_frame,
+            text="Reiniciar",
+            command=self._handle_reset,
+            takefocus=True,
+            highlightthickness=2,
+        )
+        self.reset_button.grid(row=0, column=4)
+
+        self.canvas = tk.Canvas(
+            self.content_frame,
+            width=self.CANVAS_WIDTH,
+            height=self.CANVAS_HEIGHT,
+            highlightthickness=2,
+        )
+        self.canvas.grid(row=2, column=0, sticky="nsew")
+
+        self.apply_accessibility(self.contrast_mode, self.font_variant)
+        self._handle_reset(dialog=False)
+        self.after(0, self._register_shortcuts)
+
+    def apply_accessibility(self, contrast: str, size: str) -> None:
+        mode = contrast if contrast in self.THEMES else "normal"
+        size_key = (size or "m").lower()
+        if size_key not in ("s", "m", "l"):
+            size_key = "m"
+
+        self.contrast_mode = mode
+        self.font_variant = size_key
+        self.theme = self.THEMES[self.contrast_mode]
+
+        base_size = TYPOGRAPHY_SCALE[size_key.upper()]["font_size"]
+        self.fonts = {
+            "title": ("Arial", base_size + 6, "bold"),
+            "counter": ("Arial", max(base_size - 4, 10)),
+            "button": ("Arial", base_size + 1, "bold"),
+            "token": ("Arial", base_size + 2, "bold"),
+            "label": ("Arial", base_size, "normal"),
+        }
+
+        self.state.high_contrast = self.contrast_mode == "high"
+        self.state.font_scale = self.font_variant == "l"
+
+        self._apply_theme()
+        self._apply_fonts()
+        self._update_counters()
+        self._draw_items(self._build_highlight(self._last_event))
+        self.borre_panel.apply_preferences(
+            high_contrast=self.contrast_mode == "high",
+            font_variant=self.font_variant,
+        )
+
+    def _apply_theme(self) -> None:
+        palette = self.theme
+
+        self.configure(bg=palette["background"])
+        self.content_frame.configure(bg=palette["background"])
+        self.header_frame.configure(bg=palette["background"])
+        self.counters_frame.configure(bg=palette["background"])
+        self.controls_frame.configure(bg=palette["surface"])
+
+        self.title_label.configure(bg=palette["background"], fg=palette["text"])
+        self.size_label.configure(bg=palette["surface"], fg=palette["text"])
+
+        widgets = [self.nav_button, self.step_button, self.reset_button, *self.size_buttons]
+        for btn in widgets:
+            btn.configure(
+                bg=palette["surface"],
+                fg=palette["text"],
+                activebackground=palette["surface"],
+                activeforeground=palette["text"],
+                highlightbackground=palette["border"],
+                highlightcolor=palette["accent"],
+                borderwidth=0,
+                relief="flat",
+                cursor="hand2",
+            )
+
+        for label in self.counter_labels:
+            label.configure(bg=palette["background"], fg=palette["text_muted"])
+
+        self.canvas.configure(
+            bg=palette["surface"],
+            highlightbackground=palette["canvas_outline"],
+            highlightcolor=palette["accent"],
+        )
+
+    def _apply_fonts(self) -> None:
+        fonts = self.fonts
+
+        self.title_label.configure(font=fonts["title"])
+        self.nav_button.configure(font=fonts["button"])
+        self.size_label.configure(font=fonts["label"])
+        self.step_button.configure(font=fonts["button"])
+        self.reset_button.configure(font=fonts["button"])
+        for btn in self.size_buttons:
+            btn.configure(font=fonts["button"])
+        for label in self.counter_labels:
+            label.configure(font=fonts["counter"])
+
+    def _handle_step(self) -> None:
+        info = next_step_bubble(self.state)
+        self._last_event = info
+        self._update_counters()
+        self._draw_items(self._build_highlight(info))
+        self._update_dialog(info)
+        self._update_buttons_state(info)
+
+    def _handle_reset(self, *, dialog: bool = True) -> None:
+        count = self.num_items_var.get()
+        self.state = reset_state_bubble(
+            num_items=count,
+            font_scale=self.font_variant == "l",
+            high_contrast=self.contrast_mode == "high",
+        )
+        self._last_event = None
+        self.state.finished = False
+        self.state.i = 0
+        self.state.j = 0
+        self._update_counters()
+        self._draw_items(self._build_highlight())
+        self._update_buttons_state()
+        if dialog:
+            self.borre_panel.set_dialog(BUBBLE_SORT_COPY["reset"], mood="neutral")
+        else:
+            self.borre_panel.set_dialog(BUBBLE_SORT_COPY["intro"], mood="neutral")
+
+    def _on_num_items_change(self) -> None:
+        self._handle_reset()
+
+    def _update_counters(self) -> None:
+        self.comparisons_var.set(f"Comparaciones: {self.state.comparisons}")
+        self.swaps_var.set(f"Intercambios: {self.state.swaps}")
+        self.pass_var.set(f"Pases: {self.state.pass_count}")
+        self.steps_var.set(f"Pasos: {self.state.step_count}")
+
+    def _build_highlight(self, info: Optional[Dict[str, object]] = None) -> Dict[str, Set[int]]:
+        highlights: Dict[str, Set[int]] = {"compare": set(), "swap": set(), "pass": set()}
+        total = len(self.state.items)
+        if self.state.pass_count:
+            highlights["pass"] = set(range(max(total - self.state.pass_count, 0), total))
+
+        if not info:
+            return highlights
+
+        info_type = info.get("type")
+        left = info.get("j")
+        right = info.get("j_next")
+
+        if info_type == "compare":
+            if isinstance(left, int):
+                highlights["compare"].add(left)
+            if isinstance(right, int):
+                highlights["compare"].add(right)
+            if info.get("will_swap"):
+                highlights["swap"].update(highlights["compare"])
+        elif info_type == "swap":
+            if isinstance(left, int):
+                highlights["swap"].add(left)
+            if isinstance(right, int):
+                highlights["swap"].add(right)
+
+        return highlights
+
+    def _draw_items(self, highlight: Optional[Dict[str, Set[int]]] = None) -> None:
+        highlight = highlight or {"compare": set(), "swap": set(), "pass": set()}
+        compare_set = highlight.get("compare", set())
+        swap_set = highlight.get("swap", set())
+        pass_set = highlight.get("pass", set())
+
+        items = self.state.items
+        palette = self.theme
+
+        self.canvas.delete("all")
+        if not items:
+            return
+
+        total = len(items)
+        max_value = max(items)
+        if max_value == 0:
+            max_value = 1
+
+        usable_width = self.CANVAS_WIDTH - 2 * self.CANVAS_PADDING
+        usable_height = self.CANVAS_HEIGHT - 2 * self.CANVAS_PADDING
+        bar_width = max(24, (usable_width - self.BAR_GAP * (total - 1)) / total)
+
+        x = self.CANVAS_PADDING
+        baseline = self.CANVAS_HEIGHT - self.CANVAS_PADDING
+
+        for idx, value in enumerate(items):
+            height = max(24, (value / max_value) * usable_height)
+            y0 = baseline - height
+            y1 = baseline
+
+            fill = palette["bar_fill"]
+            outline = palette["bar_outline"]
+
+            if idx in pass_set:
+                fill = palette["bar_pass"]
+                outline = palette["bar_pass_outline"]
+            if idx in compare_set:
+                fill = palette["bar_compare"]
+                outline = palette["accent"]
+            if idx in swap_set:
+                fill = palette["bar_swap"]
+                outline = palette["accent"]
+
+            self.canvas.create_rectangle(
+                x,
+                y0,
+                x + bar_width,
+                y1,
+                fill=fill,
+                outline=outline,
+                width=3 if idx in (compare_set | swap_set) else 2,
+            )
+            self.canvas.create_text(
+                x + bar_width / 2,
+                y0 - 12,
+                text=str(value),
+                font=self.fonts["token"],
+                fill=palette["text"],
+            )
+
+            x += bar_width + self.BAR_GAP
+
+    def _update_dialog(self, info: Dict[str, object]) -> None:
+        info_type = info.get("type")
+        if info_type == "finished" or info.get("finished"):
+            self.borre_panel.set_dialog(BUBBLE_SORT_COPY["finished"], mood="good")
+            return
+
+        if info_type == "swap":
+            self.borre_panel.set_dialog(BUBBLE_SORT_COPY["swap"], mood="good")
+        elif info_type == "compare":
+            left = info.get("j", 0)
+            right = info.get("j_next", 0)
+            msg = BUBBLE_SORT_COPY["compare"].format(left=left, right=right)
+            if info.get("will_swap"):
+                msg += " Se prepara un intercambio."
+            self.borre_panel.set_dialog(msg, mood="neutral")
+        else:
+            self.borre_panel.set_dialog(BUBBLE_SORT_COPY["intro"], mood="neutral")
+
+        if info.get("pass_completed"):
+            self.borre_panel.set_dialog(BUBBLE_SORT_COPY["pass_complete"], mood="good")
+
+    def _update_buttons_state(self, info: Optional[Dict[str, object]] = None) -> None:
+        finished_flag = self.state.finished or (
+            info and (info.get("type") == "finished" or info.get("finished"))
+        )
+        state_value = "disabled" if finished_flag else "normal"
+        self.step_button.configure(state=state_value)
+
+    def _go_to_menu(self) -> None:
+        handler = getattr(self.controller, "show_frame", None)
+        if callable(handler):
+            handler("MenuFrame")
+
+    def _register_shortcuts(self) -> None:
+        if self._shortcuts_registered:
+            return
+        root = self.winfo_toplevel()
+        self._binding_root = root
+        for seq in self._shortcut_sequences:
+            funcid = root.bind(seq, self._on_menu_shortcut, add="+")
+            if funcid:
+                self._shortcut_bindings.append((seq, funcid))
+        self._shortcuts_registered = True
+
+    def _unregister_shortcuts(self) -> None:
+        if not self._shortcuts_registered or not self._binding_root:
+            return
+        for sequence, funcid in self._shortcut_bindings:
+            self._binding_root.unbind(sequence, funcid)
+        self._shortcut_bindings.clear()
+        self._binding_root = None
+        self._shortcuts_registered = False
+
+    def _on_menu_shortcut(self, event: tk.Event) -> str:
+        if getattr(self.controller, "active_frame_name", None) == "BubbleBorreFrame":
+            self._go_to_menu()
+        return "break"
+
+    def destroy(self) -> None:
+        self._unregister_shortcuts()
+        super().destroy()
+
+
+__all__ = ["BubbleBorreFrame"]
