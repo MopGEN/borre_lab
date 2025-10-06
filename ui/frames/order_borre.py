@@ -4,6 +4,7 @@ from typing import Any, Dict, Optional
 from core.sorting import next_step
 from core.state import GameState, reset_state
 from core.strings import SELECTION_SORT_COPY
+from core.palette import HIGH_CONTRAST_THEME, NORMAL_CONTRAST_THEME, PADDING_MD, PADDING_SM
 from ui.widgets import BorrePanel
 
 
@@ -88,6 +89,8 @@ class OrderBorreFrame(tk.Frame):
         self.state.high_contrast = False
         self.selected_token: Optional[int] = None
         self.current_compare: Optional[int] = None
+        self._shortcuts_registered = False
+        self._shortcut_sequences = ("<Alt-m>", "<Alt-M>")
 
         self.grid_rowconfigure(0, weight=1)
         self.grid_columnconfigure(1, weight=1)
@@ -102,6 +105,13 @@ class OrderBorreFrame(tk.Frame):
 
         self.header_frame = tk.Frame(self.content_frame)
         self.header_frame.grid(row=0, column=0, sticky="ew", pady=(0, 16))
+
+        self.nav_button = tk.Button(
+            self.header_frame,
+            text="← Menú principal",
+            command=self._go_to_menu,
+        )
+        self.nav_button.pack(side="left", padx=(0, PADDING_MD))
 
         self.title_label = tk.Label(self.header_frame, text="Ayuda a ordenar a Borre", font=("Arial", 18, "bold"))
         self.title_label.pack(side="left")
@@ -172,6 +182,7 @@ class OrderBorreFrame(tk.Frame):
         self.borre_panel.set_dialog(SELECTION_SORT_COPY["intro"], mood="neutral")
         self._update_counters()
         self._update_canvas_markers()
+        self._register_shortcuts()
 
     def apply_accessibility(self, contrast: str, size: str) -> None:
         """Receive accessibility preferences from the app root."""
@@ -213,6 +224,25 @@ class OrderBorreFrame(tk.Frame):
                 activeforeground=palette["button_fg"],
             )
 
+        border_token = NORMAL_CONTRAST_THEME["border"] if self.contrast_mode == "normal" else HIGH_CONTRAST_THEME["border"]
+        focus_token = NORMAL_CONTRAST_THEME["accent"] if self.contrast_mode == "normal" else HIGH_CONTRAST_THEME["accent"]
+
+        self.nav_button.configure(
+            bg=palette["button_bg"],
+            fg=palette["button_fg"],
+            activebackground=palette["button_bg"],
+            activeforeground=palette["button_fg"],
+            highlightthickness=2,
+            highlightbackground=border_token,
+            highlightcolor=focus_token,
+            borderwidth=0,
+            relief="flat",
+            cursor="hand2",
+            takefocus=True,
+            padx=PADDING_SM,
+            pady=PADDING_SM // 2,
+        )
+
         for btn in self.item_buttons:
             btn.configure(
                 bg=palette["button_bg"],
@@ -235,8 +265,37 @@ class OrderBorreFrame(tk.Frame):
             label.configure(font=fonts["counter"])
         for btn in self.control_buttons:
             btn.configure(font=fonts["button"])
+        self.nav_button.configure(font=fonts["button"])
         for btn in self.item_buttons:
             btn.configure(font=fonts["button"])
+
+    def _register_shortcuts(self) -> None:
+        if self._shortcuts_registered:
+            return
+        for seq in self._shortcut_sequences:
+            self.bind_all(seq, self._on_alt_menu, add="+")
+        self._shortcuts_registered = True
+
+    def _unregister_shortcuts(self) -> None:
+        if not self._shortcuts_registered:
+            return
+        for seq in self._shortcut_sequences:
+            self.unbind_all(seq)
+        self._shortcuts_registered = False
+
+    def _on_alt_menu(self, event: tk.Event) -> str:
+        self._go_to_menu(event)
+        return "break"
+
+    def _go_to_menu(self, event: Optional[tk.Event] = None) -> Optional[str]:
+        self.controller.show_frame("MenuFrame")
+        if event is not None:
+            return "break"
+        return None
+
+    def destroy(self) -> None:
+        self._unregister_shortcuts()
+        super().destroy()
 
     def _on_next_step(self) -> None:
         result = next_step(self.state)
