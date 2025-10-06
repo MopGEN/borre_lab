@@ -1,4 +1,4 @@
-"""Localized text resources used across the UI."""
+﻿"""Localized text resources used across the UI."""
 
 A11Y_TOGGLE_LABELS = {
     "contrast": "Contraste",
@@ -15,8 +15,15 @@ SELECTION_SORT_COPY = {
     "closing": "Selection Sort sirve para ordenar calificaciones, priorizar tareas o limpiar inventarios.",
 }
 
+CALCULATOR_COPY = {
+    "intro": "Escribe tu operación o usa los botones.",
+    "ready": "Listo. ¿Otra cuenta?",
+    "error": "Ups… revisa paréntesis u operadores.",
+    "eval": "Resultado: {res}",
+}
 
 __all__ = [
     "A11Y_TOGGLE_LABELS",
     "SELECTION_SORT_COPY",
+    "CALCULATOR_COPY",
 ]
