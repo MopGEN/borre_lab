@@ -9,6 +9,12 @@
 - Alterna entre listas de 6 u 8 fichas; cambia el valor y presiona **Reiniciar** para regenerar.
 - Usa **Siguiente paso** para avanzar, **Pista** para recibir ayuda y **Reiniciar** para mezclar.
 
+## Borre y la Burbuja
+- Objetivo: mostrar cómo Bubble Sort desplaza los valores mayores comparando parejas vecinas.
+- Cómo jugar: elige 6 u 8 fichas, pulsa **Reiniciar** para mezclar y luego **Siguiente paso** para seguir el recorrido burbuja a burbuja; las frases de Borre explican cada comparación, intercambio y fin de pasada.
+- Qué mide: contadores de comparaciones, intercambios, pasadas completadas y pasos totales (siempre se cumple `Pasos = Comparaciones + Intercambios`).
+- Nota pedagógica: cuando una pasada termina sin intercambios, la lista ya está ordenada por completo.
+
 ## Accesibilidad integrada
 - La toolbar superior permite alternar contraste normal/alto y tamaño de texto S/M/L.
 - Los ajustes se propagan al marco activo e incluyen el panel lateral, botones y canvas.

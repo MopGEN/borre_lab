@@ -16,6 +16,7 @@ class AppRoot(tk.Tk):
         self.contrast_mode = "normal"
         self.size_mode = "m"
         self.active_frame_name = None
+        self.active_route = None
 
         self.toolbar = Toolbar(
             self,
@@ -40,16 +41,20 @@ class AppRoot(tk.Tk):
             self.frames["bubble"] = self.frames["BubbleBorreFrame"]
 
         self.show_frame("MenuFrame")
-        self.bind("<Escape>", lambda e: self.destroy())
+        self.bind("<Escape>", lambda e: self.app_quit())
 
     def show_frame(self, frame_name: str):
         frame = self.frames.get(frame_name)
         if frame:
-            self.active_frame_name = frame_name
+            self.active_route = frame_name
+            self.active_frame_name = frame.__class__.__name__
             frame.tkraise()
             self._apply_accessibility_to_frame(frame)
         else:
             print(f"[warn] frame '{frame_name}' no encontrado")
+
+    def app_quit(self):
+        self.destroy()
 
     def _apply_accessibility_to_frame(self, frame):
         handler = getattr(frame, "apply_accessibility", None)

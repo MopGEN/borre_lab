@@ -91,10 +91,16 @@ class MenuFrame(tk.Frame):
             handler("bubble")
 
     def _exit_app(self) -> None:
-        closer = getattr(self.controller, "destroy", None)
+        closer = getattr(self.controller, "app_quit", None)
         if callable(closer):
             closer()
-        else:
-            quit_method = getattr(self.controller, "quit", None)
-            if callable(quit_method):
-                quit_method()
+            return
+
+        destroy = getattr(self.controller, "destroy", None)
+        if callable(destroy):
+            destroy()
+            return
+
+        quit_method = getattr(self.controller, "quit", None)
+        if callable(quit_method):
+            quit_method()
