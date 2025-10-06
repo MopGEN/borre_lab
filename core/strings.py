@@ -29,6 +29,12 @@ BUBBLE_SORT_COPY = {
     "pass_complete": "Terminamos una pasada. Seguimos con la siguiente.",
     "finished": "Lista ordenada. Burbuja lista para usar en inventarios o rankings.",
     "reset": "Nuevo tablero mezclado. Usa Siguiente paso para avanzar.",
+    "bubble_intro": "Comparamos vecinos. Si el de la izquierda es más grande, ¡cambian de lugar!",
+    "bubble_compare": "¿{a} y {b}? Veamos…",
+    "bubble_swap": "¡Cambio! El más pequeño va a la izquierda.",
+    "bubble_pass": "Fin de la vuelta {pasada}. Falta menos.",
+    "bubble_finish": "¡Orden perfecto! 🫧 Burbuja completa.",
+    "bubble_hint": "Si no hay cambios en una vuelta, ¡ya está ordenado!",
 }
 
 __all__ = [
