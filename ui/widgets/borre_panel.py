@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import textwrap
 import tkinter as tk
 from pathlib import Path
 from typing import Dict, Optional, Tuple
@@ -65,7 +64,6 @@ class BorrePanel(tk.Frame):
         self._current_text = ""
         self._current_theme: Dict[str, str] = THEMES["normal"]
         self._current_type_tokens: Dict[str, int] = scale_type(TYPE, "M")
-        self._wrapper = textwrap.TextWrapper(width=32, break_long_words=False, break_on_hyphens=False)
 
         self._sprites_raw: Dict[str, Image.Image] = {}
         self._img: Dict[str, tk.PhotoImage] = {}
@@ -90,9 +88,12 @@ class BorrePanel(tk.Frame):
         self.canvas.grid(row=0, column=0, sticky="nsew")
         self.canvas.bind("<Configure>", self._on_canvas_configure)
 
+        self.grid_rowconfigure(1, weight=1)
+
         self.dialog_frame = tk.Frame(self, bd=0, highlightthickness=0)
-        self.dialog_frame.grid(row=1, column=0, sticky="ew", pady=(SPACE["md"], 0))
+        self.dialog_frame.grid(row=1, column=0, sticky="nsew", pady=(SPACE["md"], 0))
         self.dialog_frame.columnconfigure(0, weight=1)
+        self.dialog_frame.grid_rowconfigure(1, weight=1)
 
         self.title_label = tk.Label(self.dialog_frame, text="Borre", anchor="w")
         self.title_label.grid(row=0, column=0, sticky="w")
@@ -101,14 +102,16 @@ class BorrePanel(tk.Frame):
             self.dialog_frame,
             text="",
             justify="left",
-            anchor="w",
+            anchor="nw",
             wraplength=width - SPACE["lg"] * 2,
             bd=0,
             highlightthickness=2,
             padx=SPACE["md"],
             pady=SPACE["sm"],
         )
-        self.bubble.grid(row=1, column=0, sticky="ew", pady=(SPACE["sm"], 0))
+        self.bubble.grid(row=1, column=0, sticky="nsew", pady=(SPACE["sm"], 0))
+        self.dialog_frame.bind("<Configure>", self._update_wraplength)
+        self.bubble.bind("<Configure>", self._update_wraplength)
 
         self._base_dialog_padx = int(self.dialog_frame.grid_info().get("padx", 0) or 0)
 
@@ -126,6 +129,17 @@ class BorrePanel(tk.Frame):
             self._cancel_shake()
             self._restore_border_color()
             self._set_dialog_padx(self._base_dialog_padx)
+
+    def _update_wraplength(self, event: Optional[tk.Event] = None) -> None:
+        try:
+            width = self.dialog_frame.winfo_width()
+        except tk.TclError:
+            return
+        if width <= 1:
+            width = self.dialog_frame.winfo_reqwidth()
+        inner = max(220, width - 24)
+        inner = min(inner, 520)
+        self.bubble.configure(wraplength=inner)
 
     def set_state(self, name: str) -> None:
         """Change the currently displayed sprite without reloading from disk."""
@@ -153,6 +167,7 @@ class BorrePanel(tk.Frame):
         self._last_error_display = False
         prepared = self._prepare_text(self._current_text)
         self.bubble.configure(text=prepared)
+        self.after_idle(self._update_wraplength)
 
     def restyle(self, theme: Dict[str, str], type_tokens: Dict[str, int]) -> None:
         """Update colors and typography using the provided design tokens."""
@@ -191,8 +206,6 @@ class BorrePanel(tk.Frame):
         self._card_border = card_border
         self._photo_cache.clear()
         self._matte_cache.clear()
-
-        self._wrapper.width = max(16, int(wraplength / 7))
 
         if self._current_text:
             self.set_dialog(self._current_text)
@@ -287,15 +300,7 @@ class BorrePanel(tk.Frame):
 
     def _prepare_text(self, text: str) -> str:
         sanitized = " ".join(text.split())
-        if not sanitized:
-            return ""
-        wrapped = self._wrapper.wrap(sanitized)
-        if len(wrapped) <= 2:
-            return "\n".join(wrapped)
-        first = wrapped[0]
-        remainder = " ".join(wrapped[1:])
-        second = textwrap.shorten(remainder, width=self._wrapper.width, placeholder="…")
-        return f"{first}\n{second}"
+        return sanitized
 
     def _on_canvas_configure(self, event: tk.Event) -> None:
         if event.width <= 0:
