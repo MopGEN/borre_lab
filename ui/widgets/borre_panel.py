@@ -68,6 +68,7 @@ class BorrePanel(tk.Frame):
         self._wrapper = textwrap.TextWrapper(width=32, break_long_words=False, break_on_hyphens=False)
 
         self._sprites_raw: Dict[str, Image.Image] = {}
+        self._img: Dict[str, tk.PhotoImage] = {}
         self._photo_cache: Dict[Tuple[str, int, str, bool], ImageTk.PhotoImage] = {}
         self._current_sprite_image: Optional[ImageTk.PhotoImage] = None
 
@@ -111,7 +112,6 @@ class BorrePanel(tk.Frame):
 
         self._base_dialog_padx = int(self.dialog_frame.grid_info().get("padx", 0) or 0)
 
-        self._load_sprites()
         self.restyle(THEMES["normal"], scale_type(TYPE, "M"))
         self.set_state("idle")
         self.set_dialog("Hola, ¿en qué te ayudo?", mood="neutral")
@@ -129,14 +129,19 @@ class BorrePanel(tk.Frame):
 
     def set_state(self, name: str) -> None:
         """Change the currently displayed sprite without reloading from disk."""
-        state = self._MOOD_TO_STATE.get(name, name)
-        if state not in self._sprites_raw:
+        key = (name or "").lower()
+        state = self._MOOD_TO_STATE.get(key, key)
+        if state not in self._SPRITE_KEYS:
+            state = "idle"
+        try:
+            self._ensure_photo(state)
+        except FileNotFoundError:
             print("[BorrePanel] missing:", state)
             state = "idle"
-        if state not in self._sprites_raw and self._sprites_raw:
-            state = next(iter(self._sprites_raw.keys()))
-        if not self._sprites_raw:
-            return
+            try:
+                self._ensure_photo(state)
+            except FileNotFoundError:
+                pass
         self._current_state = state
         self._render_current_sprite()
 
@@ -246,25 +251,39 @@ class BorrePanel(tk.Frame):
 
     # ------------------------------------------------------------------
     # Internal helpers
-    def _load_sprites(self) -> None:
-        if self._sprites_raw:
-            return
-        for key in self._SPRITE_KEYS:
-            sprite_path = self._assets_dir / f"borre_{key}.png"
-            if not sprite_path.exists():
-                print("[BorrePanel] missing:", key)
-                continue
+    def _ensure_photo(self, state: str) -> tk.PhotoImage:
+        photo = self._img.get(state)
+        if photo is None:
+            path = self._assets_dir / f"borre_{state}.png"
+            if not path.exists():
+                if state != "idle":
+                    return self._ensure_photo("idle")
+                photo = tk.PhotoImage(width=1, height=1)
+                self._img[state] = photo
+                return photo
             try:
-                image = Image.open(sprite_path).convert("RGBA")
-            except OSError:
-                print("[BorrePanel] failed to open:", sprite_path)
-                continue
-            self._sprites_raw[key] = image
-        if "idle" not in self._sprites_raw and self._sprites_raw:
-            first_key, first_image = next(iter(self._sprites_raw.items()))
-            self._sprites_raw["idle"] = first_image
-        elif not self._sprites_raw:
-            self._sprites_raw["idle"] = Image.new("RGBA", (1, 1), (0, 0, 0, 0))
+                photo = tk.PhotoImage(file=str(path))
+            except tk.TclError:
+                if state != "idle":
+                    return self._ensure_photo("idle")
+                photo = tk.PhotoImage(width=1, height=1)
+            self._img[state] = photo
+        return photo
+
+    def _ensure_raw_image(self, state: str) -> Optional[Image.Image]:
+        image = self._sprites_raw.get(state)
+        if image is not None:
+            return image
+        path = self._assets_dir / f"borre_{state}.png"
+        if not path.exists():
+            return None
+        try:
+            image = Image.open(path).convert("RGBA")
+        except OSError:
+            return None
+        self._sprites_raw[state] = image
+        return image
+
 
     def _prepare_text(self, text: str) -> str:
         sanitized = " ".join(text.split())
@@ -284,9 +303,14 @@ class BorrePanel(tk.Frame):
         self._render_current_sprite()
 
     def _get_photo(self, state: str, width: int, card_bg: str) -> Optional[ImageTk.PhotoImage]:
-        image = self._sprites_raw.get(state) or self._sprites_raw.get("idle")
+        image = self._ensure_raw_image(state)
+        fallback_used = False
+        if image is None and state != "idle":
+            image = self._ensure_raw_image("idle")
+            fallback_used = True
         if image is None:
-            return None
+            image = Image.new("RGBA", (1, 1), (0, 0, 0, 0))
+            state = "idle"
         target_width = max(1, int(width))
         base_width = image.width
         if target_width >= base_width:
@@ -297,7 +321,8 @@ class BorrePanel(tk.Frame):
             scaled = image.resize((target_width, new_height), Image.LANCZOS)
 
         final_width = scaled.width
-        cache_key = (state, final_width, card_bg, self.use_matte)
+        cache_state = "idle" if fallback_used else state
+        cache_key = (cache_state, final_width, card_bg, self.use_matte)
         cached = self._photo_cache.get(cache_key)
         if cached is not None:
             return cached
@@ -389,8 +414,6 @@ class BorrePanel(tk.Frame):
             )
 
     def _render_current_sprite(self) -> None:
-        if not self._sprites_raw:
-            return
         canvas_width = max(1, self.canvas.winfo_width() or self.canvas.winfo_reqwidth())
         margin = SPACE["sm"]
         inner_padding = SPACE["md"]

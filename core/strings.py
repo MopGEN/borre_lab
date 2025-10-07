@@ -1,8 +1,12 @@
 ﻿"""Localized text resources used across the UI."""
 
+TOGGLE_CONTRAST = "Alto contraste"
+TOGGLE_SIZE = "Tamaño de texto"
+BORRE_STATE_HINT = "¿Te doy una pista?"
+
 A11Y_TOGGLE_LABELS = {
-    "contrast": "Contraste",
-    "size": "Tamaño",
+    "contrast": TOGGLE_CONTRAST,
+    "size": TOGGLE_SIZE,
     "patterns_optional": "Patrones (opcional)",
 }
 
@@ -42,4 +46,7 @@ __all__ = [
     "SELECTION_SORT_COPY",
     "CALCULATOR_COPY",
     "BUBBLE_SORT_COPY",
+    "TOGGLE_CONTRAST",
+    "TOGGLE_SIZE",
+    "BORRE_STATE_HINT",
 ]

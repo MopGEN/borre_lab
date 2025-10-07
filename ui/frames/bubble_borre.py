@@ -291,6 +291,7 @@ class BubbleBorreFrame(tk.Frame):
             )
 
     def _handle_step(self) -> None:
+        self.borre_panel.set_state("think")
         info = next_step_bubble(self.state)
         self._last_event = info
         self._update_counters()
@@ -298,8 +299,10 @@ class BubbleBorreFrame(tk.Frame):
         self._update_dialog(info)
         self._update_buttons_state(info)
 
-    def _show_intro(self) -> None:
-        self.borre_panel.set_dialog(BUBBLE_SORT_COPY["bubble_intro"], mood="neutral")
+    def _show_intro(self, *, state: str = "speak") -> None:
+        self.borre_panel.set_dialog(BUBBLE_SORT_COPY["bubble_intro"])
+        if state:
+            self.borre_panel.set_state(state)
 
     def _handle_reset(self) -> None:
         count = self.num_items_var.get()
@@ -316,7 +319,8 @@ class BubbleBorreFrame(tk.Frame):
         self._draw_items(self._build_highlight())
         self._update_buttons_state()
         self._update_size_buttons_style()
-        self._show_intro()
+        self.borre_panel.set_state("idle")
+        self._show_intro(state="idle")
 
     def _on_num_items_change(self) -> None:
         self._handle_reset()
@@ -429,18 +433,21 @@ class BubbleBorreFrame(tk.Frame):
             if hint:
                 message = f"{message}\n{hint}"
             self.borre_panel.set_dialog(message, mood="good")
+            self.borre_panel.set_state("celebrate")
             return
 
         messages: List[str] = []
-        mood = "neutral"
+        mood: Optional[str] = None
 
         if info_type == "swap":
             messages.append(BUBBLE_SORT_COPY["bubble_swap"])
             mood = "good"
+            self.borre_panel.set_state("happy")
         elif info_type == "compare":
             items = self.state.items
             left_index = info.get("j")
             right_index = info.get("j_next")
+            self.borre_panel.set_state("think")
 
             def value_at(index: object) -> object:
                 if isinstance(index, int) and 0 <= index < len(items):
@@ -461,13 +468,19 @@ class BubbleBorreFrame(tk.Frame):
                 completed_pass = pass_index + 1 if isinstance(pass_index, int) else 1
             messages.append(BUBBLE_SORT_COPY["bubble_pass"].format(pasada=completed_pass))
             mood = "good"
+            self.borre_panel.set_state("happy")
 
         if not messages:
             self._show_intro()
             return
 
         message_text = "\n".join(messages[:2])
-        self.borre_panel.set_dialog(message_text, mood=mood)
+        if mood is None:
+            self.borre_panel.set_dialog(message_text)
+        else:
+            self.borre_panel.set_dialog(message_text, mood=mood)
+        if info_type not in ("compare", "swap") and not info.get("pass_completed"):
+            self.borre_panel.set_state("speak")
 
     def _update_buttons_state(self, info: Optional[Dict[str, object]] = None) -> None:
         finished_flag = self.state.finished or (
