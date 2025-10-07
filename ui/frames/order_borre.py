@@ -28,15 +28,18 @@ class OrderBorreFrame(tk.Frame):
             "selected_outline": "#ff7a45",
             "slot_outline": "#b6bbc7",
             "slot_active_outline": "#4359d8",
-            "slot_completed_outline": "#9ca3b5",
-            "button_bg": "#ffffff",
-            "button_fg": "#101828",
-            "button_accent": "#dce4ff",
-        },
-        "high": {
-            "panel_bg": "#0f172a",
-            "content_bg": "#0f172a",
-            "canvas_bg": "#111827",
+        "slot_completed_outline": "#9ca3b5",
+        "button_bg": "#ffffff",
+        "button_fg": "#101828",
+        "button_accent": "#dce4ff",
+        "select_bg": NORMAL_CONTRAST_THEME["select_bg"],
+        "select_fg": NORMAL_CONTRAST_THEME["select_fg"],
+        "select_border": NORMAL_CONTRAST_THEME["select_border"],
+    },
+    "high": {
+        "panel_bg": "#0f172a",
+        "content_bg": "#0f172a",
+        "canvas_bg": "#111827",
             "text": "#f8fafc",
             "bar_fill": "#38bdf8",
             "bar_outline": "#e2e8f0",
@@ -46,12 +49,15 @@ class OrderBorreFrame(tk.Frame):
             "selected_outline": "#fb7185",
             "slot_outline": "#475569",
             "slot_active_outline": "#facc15",
-            "slot_completed_outline": "#1e293b",
-            "button_bg": "#1f2937",
-            "button_fg": "#f8fafc",
-            "button_accent": "#334155",
-        },
-    }
+        "slot_completed_outline": "#1e293b",
+        "button_bg": "#1f2937",
+        "button_fg": "#f8fafc",
+        "button_accent": "#334155",
+        "select_bg": HIGH_CONTRAST_THEME["select_bg"],
+        "select_fg": HIGH_CONTRAST_THEME["select_fg"],
+        "select_border": HIGH_CONTRAST_THEME["select_border"],
+    },
+}
 
     FONT_VARIANTS = {
         "s": {
@@ -168,8 +174,11 @@ class OrderBorreFrame(tk.Frame):
                 command=self._on_item_count_change,
                 indicatoron=False,
                 width=10,
+                highlightthickness=2,
+                takefocus=True,
             )
             btn.pack(side="left", padx=4)
+            btn._base_text = label  # type: ignore[attr-defined]
             self.item_buttons.append(btn)
 
         self.slot_rects = []
@@ -196,6 +205,7 @@ class OrderBorreFrame(tk.Frame):
 
         self._apply_theme()
         self._apply_fonts()
+        self._update_item_button_styles()
         self._redraw_tokens()
         self._update_canvas_markers()
 
@@ -252,6 +262,8 @@ class OrderBorreFrame(tk.Frame):
                 selectcolor=palette["button_accent"],
             )
 
+        self._update_item_button_styles()
+
         self.borre_panel.apply_preferences(
             high_contrast=self.contrast_mode == "high",
             font_variant=self.font_variant,
@@ -268,6 +280,42 @@ class OrderBorreFrame(tk.Frame):
         self.nav_button.configure(font=fonts["button"])
         for btn in self.item_buttons:
             btn.configure(font=fonts["button"])
+
+    def _update_item_button_styles(self) -> None:
+        palette = self.theme
+        selected = self.item_count_var.get()
+        select_bg = palette.get("select_bg", palette["button_bg"])
+        select_fg = palette.get("select_fg", palette["button_fg"])
+        select_border = palette.get("select_border", palette["slot_active_outline"])
+        default_bg = palette["button_bg"]
+        default_fg = palette["button_fg"]
+        default_border = palette.get("slot_outline", palette["border"] if "border" in palette else select_border)
+        focus_border = palette.get("slot_active_outline", select_border)
+
+        for btn in self.item_buttons:
+            value_raw = btn.cget("value")
+            try:
+                value = int(value_raw)
+            except (TypeError, ValueError):
+                value = value_raw
+            base_text = getattr(btn, "_base_text", str(value))
+            is_selected = value == selected
+            text = f"• {base_text}" if is_selected else base_text
+
+            btn.configure(
+                text=text,
+                bg=select_bg if is_selected else default_bg,
+                fg=select_fg if is_selected else default_fg,
+                activebackground=select_bg if is_selected else default_bg,
+                activeforeground=select_fg if is_selected else default_fg,
+                selectcolor=select_bg if is_selected else default_bg,
+                highlightbackground=select_border if is_selected else default_border,
+                highlightcolor=focus_border,
+                highlightthickness=2,
+                borderwidth=0,
+                relief="flat",
+                underline=0 if is_selected else -1,
+            )
 
     def _register_shortcuts(self) -> None:
         if self._shortcuts_registered:
@@ -329,6 +377,7 @@ class OrderBorreFrame(tk.Frame):
 
     def _on_item_count_change(self) -> None:
         count = self.item_count_var.get()
+        self._update_item_button_styles()
         self.borre_panel.set_dialog(f"Usaremos {count} fichas al reiniciar.", mood="neutral")
 
     def _handle_step_result(self, result: Dict[str, Any]) -> None:

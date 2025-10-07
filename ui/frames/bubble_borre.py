@@ -39,6 +39,9 @@ class BubbleBorreFrame(tk.Frame):
             "bar_outline": "#23395B",
             "bar_pass_outline": "#94A3B8",
             "canvas_outline": "#D0D7E2",
+            "select_bg": NORMAL_CONTRAST_THEME["select_bg"],
+            "select_fg": NORMAL_CONTRAST_THEME["select_fg"],
+            "select_border": NORMAL_CONTRAST_THEME["select_border"],
         },
         "high": {
             "background": HIGH_CONTRAST_THEME["background"],
@@ -55,6 +58,9 @@ class BubbleBorreFrame(tk.Frame):
             "bar_outline": "#E2E8F0",
             "bar_pass_outline": "#FACC15",
             "canvas_outline": "#F2F4F8",
+            "select_bg": HIGH_CONTRAST_THEME["select_bg"],
+            "select_fg": HIGH_CONTRAST_THEME["select_fg"],
+            "select_border": HIGH_CONTRAST_THEME["select_border"],
         },
     }
 
@@ -234,6 +240,8 @@ class BubbleBorreFrame(tk.Frame):
             highlightcolor=palette["accent"],
         )
 
+        self._update_size_buttons_style()
+
     def _apply_fonts(self) -> None:
         fonts = self.fonts
 
@@ -246,6 +254,41 @@ class BubbleBorreFrame(tk.Frame):
             btn.configure(font=fonts["button"])
         for label in self.counter_labels:
             label.configure(font=fonts["counter"])
+
+    def _update_size_buttons_style(self) -> None:
+        palette = self.theme
+        selected = self.num_items_var.get()
+        select_bg = palette.get("select_bg", palette["surface"])
+        select_fg = palette.get("select_fg", palette["text"])
+        select_border = palette.get("select_border", palette["accent"])
+        default_bg = palette["surface"]
+        default_fg = palette["text"]
+        default_border = palette["border"]
+        focus_border = palette["accent"]
+
+        for btn in self.size_buttons:
+            value_raw = btn.cget("value")
+            try:
+                value = int(value_raw)
+            except (TypeError, ValueError):
+                value = value_raw
+            is_selected = value == selected
+            label_text = f"• {value}" if is_selected else str(value)
+
+            btn.configure(
+                text=label_text,
+                bg=select_bg if is_selected else default_bg,
+                fg=select_fg if is_selected else default_fg,
+                activebackground=select_bg if is_selected else default_bg,
+                activeforeground=select_fg if is_selected else default_fg,
+                selectcolor=select_bg if is_selected else default_bg,
+                highlightthickness=2,
+                highlightbackground=select_border if is_selected else default_border,
+                highlightcolor=focus_border,
+                borderwidth=0,
+                relief="flat",
+                underline=0 if is_selected else -1,
+            )
 
     def _handle_step(self) -> None:
         info = next_step_bubble(self.state)
@@ -272,6 +315,7 @@ class BubbleBorreFrame(tk.Frame):
         self._update_counters()
         self._draw_items(self._build_highlight())
         self._update_buttons_state()
+        self._update_size_buttons_style()
         self._show_intro()
 
     def _on_num_items_change(self) -> None:
