@@ -22,6 +22,8 @@ class BubbleBorreFrame(tk.Frame):
     CANVAS_HEIGHT = 320
     CANVAS_PADDING = 36
     BAR_GAP = 18
+    SIDEBAR_W = 340
+    SIDEBAR_IMAGE_MIN = 280
 
     THEMES: Dict[str, Dict[str, str]] = {
         "normal": {
@@ -83,32 +85,57 @@ class BubbleBorreFrame(tk.Frame):
         self._shortcuts_registered = False
 
         self.grid_rowconfigure(0, weight=1)
+        self.grid_columnconfigure(0, weight=0)
         self.grid_columnconfigure(1, weight=1)
 
-        self.borre_panel = BorrePanel(self)
-        self.borre_panel.grid(row=0, column=0, sticky="nsw")
+        self.sidebar = tk.Frame(self, width=self.SIDEBAR_W, padx=PADDING_LG, pady=PADDING_LG)
+        self.sidebar.grid(row=0, column=0, sticky="ns")
+        self.sidebar.grid_columnconfigure(0, weight=1)
+        self.sidebar.grid_rowconfigure(0, weight=0)
+        self.sidebar.grid_rowconfigure(1, weight=1)
+        self.sidebar.grid_propagate(False)
 
-        self.content_frame = tk.Frame(self, padx=PADDING_LG, pady=PADDING_LG)
-        self.content_frame.grid(row=0, column=1, sticky="nsew")
-        self.content_frame.grid_columnconfigure(0, weight=1)
-        self.content_frame.grid_rowconfigure(2, weight=1)
+        self.borre_panel = BorrePanel(self.sidebar, width=self.SIDEBAR_W)
+        self.borre_panel.grid(row=0, column=0, sticky="nsew", rowspan=2)
+        if hasattr(self.borre_panel, "canvas"):
+            self.borre_panel.canvas.configure(height=self.SIDEBAR_IMAGE_MIN)
+        if hasattr(self.borre_panel, "bubble"):
+            self.borre_panel.bubble.configure(
+                wraplength=self.SIDEBAR_W - 24,
+                justify="left",
+                anchor="nw",
+                padx=12,
+                pady=8,
+            )
+        if hasattr(self.borre_panel, "dialog_frame"):
+            self.borre_panel.dialog_frame.grid_columnconfigure(0, weight=1)
+            self.borre_panel.dialog_frame.grid_rowconfigure(1, weight=1)
 
-        self.header_frame = tk.Frame(self.content_frame)
-        self.header_frame.grid(row=0, column=0, sticky="ew", pady=(0, PADDING_MD))
-        self.header_frame.grid_columnconfigure(1, weight=1)
+        self.main_area = tk.Frame(self, padx=PADDING_LG, pady=PADDING_LG)
+        self.main_area.grid(row=0, column=1, sticky="nsew")
+        self.main_area.grid_columnconfigure(0, weight=1)
+        self.main_area.grid_rowconfigure(0, weight=0)
+        self.main_area.grid_rowconfigure(1, weight=1)
+        self.main_area.grid_rowconfigure(2, weight=0)
+
+        self.metrics_bar = tk.Frame(self.main_area)
+        self.metrics_bar.grid(row=0, column=0, sticky="ew", pady=(0, PADDING_MD))
+        self.metrics_bar.grid_columnconfigure(0, weight=0)
+        self.metrics_bar.grid_columnconfigure(1, weight=1)
+        self.metrics_bar.grid_columnconfigure(2, weight=0)
 
         self.nav_button = tk.Button(
-            self.header_frame,
+            self.metrics_bar,
             text="← Menú principal",
             command=self._go_to_menu,
             takefocus=True,
         )
         self.nav_button.grid(row=0, column=0, padx=(0, PADDING_SM))
 
-        self.title_label = tk.Label(self.header_frame, text="Borre y la Burbuja")
+        self.title_label = tk.Label(self.metrics_bar, text="Borre y la Burbuja")
         self.title_label.grid(row=0, column=1, sticky="w")
 
-        self.counters_frame = tk.Frame(self.header_frame)
+        self.counters_frame = tk.Frame(self.metrics_bar)
         self.counters_frame.grid(row=0, column=2, sticky="e")
 
         self.comparisons_var = tk.StringVar()
@@ -122,17 +149,35 @@ class BubbleBorreFrame(tk.Frame):
             label.pack(side="left", padx=(0, PADDING_SM))
             self.counter_labels.append(label)
 
-        self.controls_frame = tk.Frame(self.content_frame)
-        self.controls_frame.grid(row=1, column=0, sticky="ew", pady=(0, PADDING_MD))
-        self.controls_frame.grid_columnconfigure(3, weight=1)
+        self.canvas_frame = tk.Frame(self.main_area)
+        self.canvas_frame.grid(row=1, column=0, sticky="nsew")
+        self.canvas_frame.grid_rowconfigure(0, weight=1)
+        self.canvas_frame.grid_columnconfigure(0, weight=1)
 
-        self.size_label = tk.Label(self.controls_frame, text="Fichas:")
+        self.canvas = tk.Canvas(
+            self.canvas_frame,
+            width=self.CANVAS_WIDTH,
+            height=self.CANVAS_HEIGHT,
+            highlightthickness=2,
+        )
+        self.canvas.grid(row=0, column=0, sticky="nsew")
+        self.canvas.bind("<Configure>", lambda event: self._schedule_canvas_refresh())
+
+        self.toolbar = tk.Frame(self.main_area)
+        self.toolbar.grid(row=2, column=0, sticky="ew", pady=(PADDING_MD, 0))
+        self.toolbar.grid_columnconfigure(0, weight=1)
+        self.toolbar.grid_columnconfigure(1, weight=0)
+
+        self.size_frame = tk.Frame(self.toolbar)
+        self.size_frame.grid(row=0, column=0, sticky="w")
+
+        self.size_label = tk.Label(self.size_frame, text="Fichas:")
         self.size_label.grid(row=0, column=0, sticky="w", padx=(0, PADDING_SM))
 
         self.size_buttons: List[tk.Radiobutton] = []
         for idx, count in enumerate((6, 8), start=1):
             btn = tk.Radiobutton(
-                self.controls_frame,
+                self.size_frame,
                 text=str(count),
                 value=count,
                 variable=self.num_items_var,
@@ -144,32 +189,30 @@ class BubbleBorreFrame(tk.Frame):
             btn.grid(row=0, column=idx, padx=(0, PADDING_SM), ipadx=12, ipady=6)
             self.size_buttons.append(btn)
 
+        self.buttons_frame = tk.Frame(self.toolbar)
+        self.buttons_frame.grid(row=0, column=1, sticky="e")
+
         self.step_button = tk.Button(
-            self.controls_frame,
+            self.buttons_frame,
             text="Siguiente paso",
             command=self._handle_step,
             takefocus=True,
             highlightthickness=2,
         )
-        self.step_button.grid(row=0, column=3, padx=(PADDING_MD, PADDING_SM))
+        self.step_button.grid(row=0, column=0, padx=(0, PADDING_SM))
 
         self.reset_button = tk.Button(
-            self.controls_frame,
+            self.buttons_frame,
             text="Reiniciar",
             command=self._handle_reset,
             takefocus=True,
             highlightthickness=2,
         )
-        self.reset_button.grid(row=0, column=4)
+        self.reset_button.grid(row=0, column=1)
 
-        self.canvas = tk.Canvas(
-            self.content_frame,
-            width=self.CANVAS_WIDTH,
-            height=self.CANVAS_HEIGHT,
-            highlightthickness=2,
-        )
-        self.canvas.grid(row=2, column=0, sticky="nsew")
+        self._canvas_resize_job: Optional[str] = None
 
+        self._update_sidebar_layout()
         self.apply_accessibility(self.contrast_mode, self.font_variant)
         self._handle_reset()
         self.after(0, self._register_shortcuts)
@@ -198,8 +241,9 @@ class BubbleBorreFrame(tk.Frame):
 
         self._apply_theme()
         self._apply_fonts()
+        self._update_sidebar_layout()
         self._update_counters()
-        self._draw_items(self._build_highlight(self._last_event))
+        self._refresh_canvas_layout()
         self.borre_panel.apply_preferences(
             high_contrast=self.contrast_mode == "high",
             font_variant=self.font_variant,
@@ -209,13 +253,19 @@ class BubbleBorreFrame(tk.Frame):
         palette = self.theme
 
         self.configure(bg=palette["background"])
-        self.content_frame.configure(bg=palette["background"])
-        self.header_frame.configure(bg=palette["background"])
+        self.sidebar.configure(bg=palette["background"])
+        self.main_area.configure(bg=palette["background"])
+        self.metrics_bar.configure(bg=palette["background"])
         self.counters_frame.configure(bg=palette["background"])
-        self.controls_frame.configure(bg=palette["surface"])
+        self.canvas_frame.configure(bg=palette["background"])
+        self.toolbar.configure(bg=palette["surface"])
+        self.size_frame.configure(bg=palette["surface"])
+        self.buttons_frame.configure(bg=palette["surface"])
 
         self.title_label.configure(bg=palette["background"], fg=palette["text"])
         self.size_label.configure(bg=palette["surface"], fg=palette["text"])
+        for label in self.counter_labels:
+            label.configure(bg=palette["background"], fg=palette["text_muted"])
 
         widgets = [self.nav_button, self.step_button, self.reset_button, *self.size_buttons]
         for btn in widgets:
@@ -231,9 +281,6 @@ class BubbleBorreFrame(tk.Frame):
                 cursor="hand2",
             )
 
-        for label in self.counter_labels:
-            label.configure(bg=palette["background"], fg=palette["text_muted"])
-
         self.canvas.configure(
             bg=palette["surface"],
             highlightbackground=palette["canvas_outline"],
@@ -241,7 +288,6 @@ class BubbleBorreFrame(tk.Frame):
         )
 
         self._update_size_buttons_style()
-
     def _apply_fonts(self) -> None:
         fonts = self.fonts
 
@@ -290,6 +336,53 @@ class BubbleBorreFrame(tk.Frame):
                 underline=0 if is_selected else -1,
             )
 
+    def _update_sidebar_layout(self) -> None:
+        self.sidebar.configure(width=self.SIDEBAR_W)
+        self.sidebar.grid_propagate(False)
+        if hasattr(self.borre_panel, "canvas"):
+            self.borre_panel.canvas.configure(height=self.SIDEBAR_IMAGE_MIN)
+        if hasattr(self.borre_panel, "bubble"):
+            self.borre_panel.bubble.configure(
+                wraplength=self.SIDEBAR_W - 24,
+                justify="left",
+                anchor="nw",
+                padx=12,
+                pady=8,
+            )
+        if hasattr(self.borre_panel, "dialog_frame"):
+            self.borre_panel.dialog_frame.grid_columnconfigure(0, weight=1)
+            self.borre_panel.dialog_frame.grid_rowconfigure(1, weight=1)
+
+    def _layout_params(self, count: int) -> Tuple[int, int, int, int, int]:
+        width = max(int(self.canvas.winfo_width()), self.CANVAS_WIDTH)
+        height = max(int(self.canvas.winfo_height()), self.CANVAS_HEIGHT)
+        margin = max(32, int(width * 0.05))
+        gap = max(8, int(width * 0.02))
+        usable = width - 2 * margin - (count - 1) * gap
+        if usable <= 0:
+            bar_width = 16
+        else:
+            bar_width = max(16, usable // max(count, 1))
+        total_width = bar_width * count + gap * (count - 1)
+        if total_width < width:
+            margin = max(16, (width - total_width) // 2)
+        top_margin = max(24, int(height * 0.12))
+        baseline = height - max(32, int(height * 0.08))
+        return margin, int(bar_width), int(gap), top_margin, baseline
+
+    def _schedule_canvas_refresh(self) -> None:
+        job = getattr(self, "_canvas_resize_job", None)
+        if job is not None:
+            try:
+                self.after_cancel(job)
+            except tk.TclError:
+                pass
+        self._canvas_resize_job = self.after(80, self._refresh_canvas_layout)
+
+    def _refresh_canvas_layout(self) -> None:
+        highlight = self._build_highlight(self._last_event)
+        self._draw_items(highlight)
+        self._canvas_resize_job = None
     def _handle_step(self) -> None:
         self.borre_panel.set_state("think")
         info = next_step_bubble(self.state)
@@ -316,7 +409,7 @@ class BubbleBorreFrame(tk.Frame):
         self.state.i = 0
         self.state.j = 0
         self._update_counters()
-        self._draw_items(self._build_highlight())
+        self._refresh_canvas_layout()
         self._update_buttons_state()
         self._update_size_buttons_style()
         self.borre_panel.set_state("idle")
@@ -373,17 +466,12 @@ class BubbleBorreFrame(tk.Frame):
             return
 
         total = len(items)
-        max_value = max(items)
-        if max_value == 0:
-            max_value = 1
+        max_value = max(items) or 1
 
-        usable_width = self.CANVAS_WIDTH - 2 * self.CANVAS_PADDING
-        usable_height = self.CANVAS_HEIGHT - 2 * self.CANVAS_PADDING
-        bar_width = max(24, (usable_width - self.BAR_GAP * (total - 1)) / total)
+        margin, bar_width, gap, top_margin, baseline = self._layout_params(total)
+        usable_height = max(60, baseline - top_margin)
 
-        x = self.CANVAS_PADDING
-        baseline = self.CANVAS_HEIGHT - self.CANVAS_PADDING
-
+        x = float(margin)
         for idx, value in enumerate(items):
             height = max(24, (value / max_value) * usable_height)
             y0 = baseline - height
@@ -419,8 +507,7 @@ class BubbleBorreFrame(tk.Frame):
                 fill=palette["text"],
             )
 
-            x += bar_width + self.BAR_GAP
-
+            x += bar_width + gap
     def _update_dialog(self, info: Optional[Dict[str, object]] = None) -> None:
         if not info:
             self._show_intro()

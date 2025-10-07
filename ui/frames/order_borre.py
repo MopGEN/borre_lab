@@ -1,5 +1,5 @@
 import tkinter as tk
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 from core.sorting import next_step
 from core.state import GameState, reset_state
@@ -13,6 +13,8 @@ class OrderBorreFrame(tk.Frame):
     CANVAS_HEIGHT = 360
     SLOT_PADDING = 24
     SLOT_GAP = 12
+    SIDEBAR_W = 340
+    SIDEBAR_IMAGE_MIN = 280
 
     THEMES = {
         "normal": {
@@ -99,31 +101,57 @@ class OrderBorreFrame(tk.Frame):
         self._shortcut_sequences = ("<Alt-m>", "<Alt-M>")
 
         self.grid_rowconfigure(0, weight=1)
+        self.grid_columnconfigure(0, weight=0)
         self.grid_columnconfigure(1, weight=1)
 
-        self.borre_panel = BorrePanel(self)
-        self.borre_panel.grid(row=0, column=0, sticky="nsw")
+        self.sidebar = tk.Frame(self, width=self.SIDEBAR_W, padx=PADDING_MD, pady=PADDING_MD)
+        self.sidebar.grid(row=0, column=0, sticky="ns")
+        self.sidebar.grid_columnconfigure(0, weight=1)
+        self.sidebar.grid_rowconfigure(0, weight=0)
+        self.sidebar.grid_rowconfigure(1, weight=1)
+        self.sidebar.grid_propagate(False)
 
-        self.content_frame = tk.Frame(self, padx=28, pady=28)
-        self.content_frame.grid(row=0, column=1, sticky="nsew")
-        self.content_frame.grid_rowconfigure(1, weight=1)
-        self.content_frame.grid_columnconfigure(0, weight=1)
+        self.borre_panel = BorrePanel(self.sidebar, width=self.SIDEBAR_W)
+        self.borre_panel.grid(row=0, column=0, sticky="nsew", rowspan=2)
+        if hasattr(self.borre_panel, "canvas"):
+            self.borre_panel.canvas.configure(height=self.SIDEBAR_IMAGE_MIN)
+        if hasattr(self.borre_panel, "bubble"):
+            self.borre_panel.bubble.configure(
+                wraplength=self.SIDEBAR_W - 24,
+                justify="left",
+                anchor="nw",
+                padx=12,
+                pady=8,
+            )
+        if hasattr(self.borre_panel, "dialog_frame"):
+            self.borre_panel.dialog_frame.grid_columnconfigure(0, weight=1)
+            self.borre_panel.dialog_frame.grid_rowconfigure(1, weight=1)
 
-        self.header_frame = tk.Frame(self.content_frame)
-        self.header_frame.grid(row=0, column=0, sticky="ew", pady=(0, 16))
+        self.main_area = tk.Frame(self, padx=28, pady=28)
+        self.main_area.grid(row=0, column=1, sticky="nsew")
+        self.main_area.grid_columnconfigure(0, weight=1)
+        self.main_area.grid_rowconfigure(0, weight=0)
+        self.main_area.grid_rowconfigure(1, weight=1)
+        self.main_area.grid_rowconfigure(2, weight=0)
+
+        self.metrics_bar = tk.Frame(self.main_area)
+        self.metrics_bar.grid(row=0, column=0, sticky="ew", pady=(0, PADDING_MD))
+        self.metrics_bar.grid_columnconfigure(0, weight=0)
+        self.metrics_bar.grid_columnconfigure(1, weight=1)
+        self.metrics_bar.grid_columnconfigure(2, weight=0)
 
         self.nav_button = tk.Button(
-            self.header_frame,
+            self.metrics_bar,
             text="← Menú principal",
             command=self._go_to_menu,
         )
-        self.nav_button.pack(side="left", padx=(0, PADDING_MD))
+        self.nav_button.grid(row=0, column=0, padx=(0, PADDING_MD))
 
-        self.title_label = tk.Label(self.header_frame, text="Ayuda a ordenar a Borre", font=("Arial", 18, "bold"))
-        self.title_label.pack(side="left")
+        self.title_label = tk.Label(self.metrics_bar, text="Ayuda a ordenar a Borre", font=("Arial", 18, "bold"))
+        self.title_label.grid(row=0, column=1, sticky="w")
 
-        self.counters_frame = tk.Frame(self.header_frame)
-        self.counters_frame.pack(side="right")
+        self.counters_frame = tk.Frame(self.metrics_bar)
+        self.counters_frame.grid(row=0, column=2, sticky="e")
 
         self.comparisons_var = tk.StringVar()
         self.swaps_var = tk.StringVar()
@@ -132,37 +160,34 @@ class OrderBorreFrame(tk.Frame):
         self.counter_labels = []
         for var in (self.comparisons_var, self.swaps_var, self.steps_var):
             label = tk.Label(self.counters_frame, textvariable=var, font=("Arial", 10))
-            label.pack(side="left", padx=8)
+            label.pack(side="left", padx=(0, PADDING_SM))
             self.counter_labels.append(label)
 
+        self.canvas_frame = tk.Frame(self.main_area)
+        self.canvas_frame.grid(row=1, column=0, sticky="nsew")
+        self.canvas_frame.grid_rowconfigure(0, weight=1)
+        self.canvas_frame.grid_columnconfigure(0, weight=1)
+
         self.canvas = tk.Canvas(
-            self.content_frame,
+            self.canvas_frame,
             width=self.CANVAS_WIDTH,
             height=self.CANVAS_HEIGHT,
             bg=self.theme["canvas_bg"],
             highlightthickness=0,
         )
-        self.canvas.grid(row=1, column=0, sticky="nsew")
+        self.canvas.grid(row=0, column=0, sticky="nsew")
+        self.canvas.bind("<Configure>", lambda event: self._schedule_canvas_refresh())
 
-        self.controls_frame = tk.Frame(self.content_frame)
-        self.controls_frame.grid(row=2, column=0, sticky="ew", pady=(16, 0))
-        self.controls_frame.columnconfigure((0, 1, 2), weight=1)
+        self.toolbar = tk.Frame(self.main_area)
+        self.toolbar.grid(row=2, column=0, sticky="ew", pady=(PADDING_MD, 0))
+        self.toolbar.grid_columnconfigure(0, weight=1)
+        self.toolbar.grid_columnconfigure(1, weight=0)
 
         self.control_buttons = []
-        self.next_button = tk.Button(self.controls_frame, text="Siguiente paso", command=self._on_next_step)
-        self.next_button.grid(row=0, column=0, padx=4)
-        self.control_buttons.append(self.next_button)
-        self.reset_button = tk.Button(self.controls_frame, text="Reiniciar", command=self._on_reset)
-        self.reset_button.grid(row=0, column=1, padx=4)
-        self.control_buttons.append(self.reset_button)
-        self.hint_button = tk.Button(self.controls_frame, text="Pista", command=self._on_hint)
-        self.hint_button.grid(row=0, column=2, padx=4)
-        self.control_buttons.append(self.hint_button)
-
         self.item_count_var = tk.IntVar(value=self.slot_count)
         self.item_buttons = []
-        self.item_switch = tk.Frame(self.controls_frame)
-        self.item_switch.grid(row=1, column=0, columnspan=3, pady=(12, 0))
+        self.item_switch = tk.Frame(self.toolbar)
+        self.item_switch.grid(row=0, column=0, sticky="w")
         self.item_label = tk.Label(self.item_switch, text="Fichas para el reinicio:")
         self.item_label.pack(side="left", padx=(0, 8))
         for label, value in (("6 fichas", 6), ("8 fichas", 8)):
@@ -177,16 +202,31 @@ class OrderBorreFrame(tk.Frame):
                 highlightthickness=2,
                 takefocus=True,
             )
-            btn.pack(side="left", padx=4)
+            btn.pack(side="left", padx=PADDING_SM)
             btn._base_text = label  # type: ignore[attr-defined]
             self.item_buttons.append(btn)
 
+        self.buttons_frame = tk.Frame(self.toolbar)
+        self.buttons_frame.grid(row=0, column=1, sticky="e")
+
+        self.next_button = tk.Button(self.buttons_frame, text="Siguiente paso", command=self._on_next_step)
+        self.next_button.grid(row=0, column=0, padx=(0, PADDING_SM))
+        self.control_buttons.append(self.next_button)
+        self.reset_button = tk.Button(self.buttons_frame, text="Reiniciar", command=self._on_reset)
+        self.reset_button.grid(row=0, column=1, padx=PADDING_SM)
+        self.control_buttons.append(self.reset_button)
+        self.hint_button = tk.Button(self.buttons_frame, text="Pista", command=self._on_hint)
+        self.hint_button.grid(row=0, column=2, padx=(PADDING_SM, 0))
+        self.control_buttons.append(self.hint_button)
+
+        self._canvas_resize_job: Optional[str] = None
         self.slot_rects = []
         self.slot_positions = []
-        self.base_line = self.CANVAS_HEIGHT - 40
-        self.max_bar_height = self.CANVAS_HEIGHT - 120
+        self.base_line = 0.0
+        self.max_bar_height = 0.0
 
-        self._draw_slots()
+        self._update_sidebar_layout()
+        self._refresh_canvas_layout()
         self.apply_accessibility(self.contrast_mode, self.font_variant)
         self.borre_panel.set_dialog(SELECTION_SORT_COPY["intro"], mood="neutral")
         self.borre_panel.set_state("idle")
@@ -207,17 +247,20 @@ class OrderBorreFrame(tk.Frame):
         self._apply_theme()
         self._apply_fonts()
         self._update_item_button_styles()
-        self._redraw_tokens()
-        self._update_canvas_markers()
+        self._update_sidebar_layout()
+        self._refresh_canvas_layout()
 
     def _apply_theme(self) -> None:
         palette = self.theme
 
         self.configure(bg=palette["panel_bg"])
-        self.content_frame.configure(bg=palette["content_bg"])
-        self.header_frame.configure(bg=palette["content_bg"])
+        self.sidebar.configure(bg=palette["panel_bg"])
+        self.main_area.configure(bg=palette["content_bg"])
+        self.metrics_bar.configure(bg=palette["content_bg"])
         self.counters_frame.configure(bg=palette["content_bg"])
-        self.controls_frame.configure(bg=palette["content_bg"])
+        self.canvas_frame.configure(bg=palette["content_bg"])
+        self.toolbar.configure(bg=palette["content_bg"])
+        self.buttons_frame.configure(bg=palette["content_bg"])
         self.item_switch.configure(bg=palette["content_bg"])
 
         self.title_label.configure(bg=palette["content_bg"], fg=palette["text"])
@@ -269,7 +312,6 @@ class OrderBorreFrame(tk.Frame):
             high_contrast=self.contrast_mode == "high",
             font_variant=self.font_variant,
         )
-
     def _apply_fonts(self) -> None:
         fonts = self.current_fonts
         self.title_label.configure(font=fonts["title"])
@@ -318,6 +360,52 @@ class OrderBorreFrame(tk.Frame):
                 underline=0 if is_selected else -1,
             )
 
+    def _update_sidebar_layout(self) -> None:
+        self.sidebar.configure(width=self.SIDEBAR_W)
+        self.sidebar.grid_propagate(False)
+        if hasattr(self.borre_panel, "canvas"):
+            self.borre_panel.canvas.configure(height=self.SIDEBAR_IMAGE_MIN)
+        if hasattr(self.borre_panel, "bubble"):
+            self.borre_panel.bubble.configure(
+                wraplength=self.SIDEBAR_W - 24,
+                justify="left",
+                anchor="nw",
+                padx=12,
+                pady=8,
+            )
+        if hasattr(self.borre_panel, "dialog_frame"):
+            self.borre_panel.dialog_frame.grid_columnconfigure(0, weight=1)
+            self.borre_panel.dialog_frame.grid_rowconfigure(1, weight=1)
+
+    def _layout_params(self, count: int) -> Tuple[int, int, int, int]:
+        width = max(int(self.canvas.winfo_width()), self.CANVAS_WIDTH)
+        height = max(int(self.canvas.winfo_height()), self.CANVAS_HEIGHT)
+        margin = max(32, int(width * 0.05))
+        gap = max(8, int(width * 0.02))
+        usable = width - 2 * margin - (count - 1) * gap
+        if usable <= 0:
+            bar_width = 16
+        else:
+            bar_width = max(16, usable // count)
+        total_width = bar_width * count + gap * (count - 1)
+        if total_width < width:
+            margin = max(16, (width - total_width) // 2)
+        top_margin = max(24, int(height * 0.12))
+        return margin, int(bar_width), int(gap), top_margin
+
+    def _schedule_canvas_refresh(self) -> None:
+        if self._canvas_resize_job is not None:
+            try:
+                self.after_cancel(self._canvas_resize_job)
+            except tk.TclError:
+                pass
+        self._canvas_resize_job = self.after(80, self._refresh_canvas_layout)
+
+    def _refresh_canvas_layout(self) -> None:
+        self._draw_slots()
+        self._redraw_tokens()
+        self._update_canvas_markers()
+        self._canvas_resize_job = None
     def _register_shortcuts(self) -> None:
         if self._shortcuts_registered:
             return
@@ -361,10 +449,9 @@ class OrderBorreFrame(tk.Frame):
         )
         self.selected_token = None
         self.current_compare = None
-        self._draw_slots()
-        self._redraw_tokens()
+        self._update_sidebar_layout()
+        self._refresh_canvas_layout()
         self._update_counters()
-        self._update_canvas_markers()
         self.borre_panel.set_dialog(SELECTION_SORT_COPY["intro"], mood="neutral")
         self.borre_panel.set_state("idle")
 
@@ -427,52 +514,55 @@ class OrderBorreFrame(tk.Frame):
         self._update_canvas_markers()
 
     def _draw_slots(self) -> None:
-        self.canvas.delete("slot")
+        count = max(1, self.slot_count)
+        margin, bar_width, gap, top_margin = self._layout_params(count)
+        width = max(int(self.canvas.winfo_width()), self.CANVAS_WIDTH)
+        height = max(int(self.canvas.winfo_height()), self.CANVAS_HEIGHT)
+
+        baseline = height - max(32, int(height * 0.08))
+        max_bar_height = max(60, baseline - top_margin)
+
+        self.base_line = float(baseline)
+        self.max_bar_height = float(max_bar_height)
         self.slot_rects.clear()
         self.slot_positions.clear()
+        self.canvas.delete("slot")
 
-        slot_width = (
-            self.CANVAS_WIDTH
-            - 2 * self.SLOT_PADDING
-            - (self.slot_count - 1) * self.SLOT_GAP
-        ) / self.slot_count
-        slot_width = max(slot_width, 30)
-        top_y = self.base_line - self.max_bar_height - 10
-
-        for idx in range(self.slot_count):
-            x0 = self.SLOT_PADDING + idx * (slot_width + self.SLOT_GAP)
-            x1 = x0 + slot_width
+        x = float(margin)
+        for idx in range(count):
+            x1 = x + bar_width
             rect_id = self.canvas.create_rectangle(
-                x0,
-                top_y,
+                x,
+                baseline - max_bar_height,
                 x1,
-                self.base_line,
+                baseline,
                 outline=self.theme["slot_outline"],
                 width=2,
                 dash=(3, 4),
                 tags=("slot", f"slot-{idx}"),
             )
             self.slot_rects.append(rect_id)
-            self.slot_positions.append((x0, x1))
+            self.slot_positions.append((x, x1))
+            x += bar_width + gap
 
         self.canvas.tag_bind("slot", "<Button-1>", self._on_slot_click)
 
     def _redraw_tokens(self) -> None:
         self.canvas.delete("token")
         items = self.state.items
-        if not items:
+        if not items or not self.slot_positions:
             return
 
-        max_value = max(items)
-        if max_value == 0:
-            max_value = 1
-
+        max_value = max(items) or 1
         fonts = self.current_fonts
 
         for idx, value in enumerate(items):
+            if idx >= len(self.slot_positions):
+                break
             x0, x1 = self.slot_positions[idx]
-            height = (value / max_value) * self.max_bar_height
-            height = max(height, 24)
+            bar_width = x1 - x0
+            height = (value / max_value) * self.max_bar_height if self.max_bar_height else 0
+            height = max(24, height)
             y1 = self.base_line
             y0 = y1 - height
 
@@ -487,7 +577,7 @@ class OrderBorreFrame(tk.Frame):
                 tags=("token", f"token-{idx}", f"rect-{idx}"),
             )
             self.canvas.create_text(
-                (x0 + x1) / 2,
+                x0 + bar_width / 2,
                 y0 + height / 2,
                 text=str(value),
                 font=fonts["token"],
@@ -496,7 +586,6 @@ class OrderBorreFrame(tk.Frame):
             )
 
         self.canvas.tag_bind("token", "<Button-1>", self._on_token_click)
-
     def _update_counters(self) -> None:
         self.comparisons_var.set(f"Comparaciones: {self.state.comparisons}")
         self.swaps_var.set(f"Intercambios: {self.state.swaps}")
