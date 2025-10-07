@@ -3,7 +3,7 @@ from typing import Any, Dict, Optional, Tuple
 
 from core.sorting import next_step
 from core.state import GameState, reset_state
-from core.strings import SELECTION_SORT_COPY, BORRE_STATE_HINT
+from core.strings import SELECTION_SORT_COPY, BORRE_STATE_HINT, DIALOGS
 from core.palette import HIGH_CONTRAST_THEME, NORMAL_CONTRAST_THEME, PADDING_MD, PADDING_SM
 from ui.widgets import BorrePanel
 
@@ -97,6 +97,7 @@ class OrderBorreFrame(tk.Frame):
         self.state.high_contrast = False
         self.selected_token: Optional[int] = None
         self.current_compare: Optional[int] = None
+        self._ending_stage = 0
         self._shortcuts_registered = False
         self._shortcut_sequences = ("<Alt-m>", "<Alt-M>")
 
@@ -228,7 +229,7 @@ class OrderBorreFrame(tk.Frame):
         self._update_sidebar_layout()
         self._refresh_canvas_layout()
         self.apply_accessibility(self.contrast_mode, self.font_variant)
-        self.borre_panel.set_dialog(SELECTION_SORT_COPY["intro"], mood="neutral")
+        self.borre_panel.set_dialog(DIALOGS["select"]["intro"])
         self.borre_panel.set_state("idle")
         self._update_counters()
         self._update_canvas_markers()
@@ -435,7 +436,15 @@ class OrderBorreFrame(tk.Frame):
         super().destroy()
 
     def _on_next_step(self) -> None:
-        self.borre_panel.set_state("think")
+        if self.state.mode == "finished":
+            if self._ending_stage == 1:
+                self.borre_panel.set_dialog(DIALOGS["select"]["finished_m2"])
+                self.borre_panel.set_state("celebrate")
+                self._ending_stage = 2
+                return
+            if self._ending_stage >= 2:
+                return
+
         self.borre_panel.set_state("think")
         result = next_step(self.state)
         self._handle_step_result(result)
@@ -449,10 +458,11 @@ class OrderBorreFrame(tk.Frame):
         )
         self.selected_token = None
         self.current_compare = None
+        self._ending_stage = 0
         self._update_sidebar_layout()
         self._refresh_canvas_layout()
         self._update_counters()
-        self.borre_panel.set_dialog(SELECTION_SORT_COPY["intro"], mood="neutral")
+        self.borre_panel.set_dialog(DIALOGS["select"]["intro"])
         self.borre_panel.set_state("idle")
 
     def _on_hint(self) -> None:
@@ -478,32 +488,53 @@ class OrderBorreFrame(tk.Frame):
 
     def _handle_step_result(self, result: Dict[str, Any]) -> None:
         step_type = result.get("type")
+        dialogs = DIALOGS["select"]
+        message: Optional[str] = None
+        state_name: Optional[str] = None
 
         if step_type == "setup":
             self.current_compare = result.get("j")
-            self.borre_panel.set_dialog(SELECTION_SORT_COPY["instruction"], mood="neutral")
-            self.borre_panel.set_state("speak")
+            message = dialogs["intro"]
+            state_name = "speak"
         elif step_type == "compare":
             self.current_compare = result.get("j")
-            self.borre_panel.set_dialog(SELECTION_SORT_COPY["feedback_compare"], mood="neutral")
-            self.borre_panel.set_state("think")
+            compare_index = result.get("j")
+            min_index = result.get("min_index")
+            if (
+                isinstance(compare_index, int)
+                and isinstance(min_index, int)
+                and compare_index == min_index
+            ):
+                message = dialogs["compare_take"]
+            else:
+                message = dialogs["compare_keep"]
+            state_name = "think"
         elif step_type == "swap":
             self.current_compare = None
             self.selected_token = None
-            self.borre_panel.set_dialog(SELECTION_SORT_COPY["feedback_swap"], mood="good")
-            self.borre_panel.set_state("happy")
+            message = dialogs["place_min"]
+            state_name = "happy"
         elif step_type == "advance":
             self.current_compare = None
             self.selected_token = None
-            self.borre_panel.set_dialog(SELECTION_SORT_COPY["instruction"], mood="neutral")
-            self.borre_panel.set_state("happy")
+            message = dialogs["place_min"]
+            state_name = "happy"
         elif step_type == "finished":
             self.current_compare = None
             self.selected_token = None
-            self.borre_panel.set_dialog(SELECTION_SORT_COPY["closing"], mood="good")
-            self.borre_panel.set_state("celebrate")
         else:
             self.current_compare = None
+
+        if result.get("finished") and self._ending_stage == 0:
+            message = dialogs["finished_m1"]
+            state_name = "happy"
+            self._ending_stage = 1
+
+        if message is not None:
+            self.borre_panel.set_dialog(message)
+        if state_name:
+            self.borre_panel.set_state(state_name)
+        elif message is None and step_type not in ("compare", "swap", "advance", "setup", "finished"):
             self.borre_panel.set_state("speak")
 
         if step_type in ("swap", "advance") and not result.get("finished"):

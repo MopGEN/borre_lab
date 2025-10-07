@@ -11,7 +11,7 @@ from core.palette import (
 )
 from core.sorting import next_step_bubble
 from core.state import BubbleState, reset_state_bubble
-from core.strings import BUBBLE_SORT_COPY
+from core.strings import DIALOGS
 from ui.widgets import BorrePanel
 
 
@@ -78,6 +78,7 @@ class BubbleBorreFrame(tk.Frame):
         self.num_items_var = tk.IntVar(value=6)
         self.state: BubbleState = reset_state_bubble(num_items=self.num_items_var.get())
         self._last_event: Optional[Dict[str, object]] = None
+        self._ending_stage = 0
 
         self._shortcut_sequences = ("<Alt-m>", "<Alt-M>")
         self._shortcut_bindings: List[Tuple[str, str]] = []
@@ -384,6 +385,17 @@ class BubbleBorreFrame(tk.Frame):
         self._draw_items(highlight)
         self._canvas_resize_job = None
     def _handle_step(self) -> None:
+        if self.state.finished:
+            if self._ending_stage == 1:
+                self.borre_panel.set_dialog(DIALOGS["bubble"]["finished_m2"])
+                self.borre_panel.set_state("celebrate")
+                self._ending_stage = 2
+                self._update_buttons_state()
+                return
+            if self._ending_stage >= 2:
+                self._update_buttons_state()
+                return
+
         self.borre_panel.set_state("think")
         info = next_step_bubble(self.state)
         self._last_event = info
@@ -393,7 +405,7 @@ class BubbleBorreFrame(tk.Frame):
         self._update_buttons_state(info)
 
     def _show_intro(self, *, state: str = "speak") -> None:
-        self.borre_panel.set_dialog(BUBBLE_SORT_COPY["bubble_intro"])
+        self.borre_panel.set_dialog(DIALOGS["bubble"]["intro"])
         if state:
             self.borre_panel.set_state(state)
 
@@ -405,6 +417,7 @@ class BubbleBorreFrame(tk.Frame):
             high_contrast=self.contrast_mode == "high",
         )
         self._last_event = None
+        self._ending_stage = 0
         self.state.finished = False
         self.state.i = 0
         self.state.j = 0
@@ -412,7 +425,6 @@ class BubbleBorreFrame(tk.Frame):
         self._refresh_canvas_layout()
         self._update_buttons_state()
         self._update_size_buttons_style()
-        self.borre_panel.set_state("idle")
         self._show_intro(state="idle")
 
     def _on_num_items_change(self) -> None:
@@ -509,71 +521,52 @@ class BubbleBorreFrame(tk.Frame):
 
             x += bar_width + gap
     def _update_dialog(self, info: Optional[Dict[str, object]] = None) -> None:
+        dialogs = DIALOGS["bubble"]
         if not info:
-            self._show_intro()
+            self._show_intro(state="idle")
             return
 
         info_type = info.get("type")
         if info_type == "finished" or info.get("finished"):
-            message = BUBBLE_SORT_COPY["bubble_finish"]
-            hint = BUBBLE_SORT_COPY.get("bubble_hint")
-            if hint:
-                message = f"{message}\n{hint}"
-            self.borre_panel.set_dialog(message, mood="good")
-            self.borre_panel.set_state("celebrate")
+            if self._ending_stage == 0:
+                self.borre_panel.set_dialog(dialogs["finished_m1"])
+                self.borre_panel.set_state("happy")
+                self._ending_stage = 1
             return
 
         messages: List[str] = []
-        mood: Optional[str] = None
+        state_name: Optional[str] = None
 
         if info_type == "swap":
-            messages.append(BUBBLE_SORT_COPY["bubble_swap"])
-            mood = "good"
-            self.borre_panel.set_state("happy")
+            messages.append(dialogs["compare_swap"])
+            state_name = "happy"
         elif info_type == "compare":
-            items = self.state.items
-            left_index = info.get("j")
-            right_index = info.get("j_next")
-            self.borre_panel.set_state("think")
-
-            def value_at(index: object) -> object:
-                if isinstance(index, int) and 0 <= index < len(items):
-                    return items[index]
-                return "?"
-
-            messages.append(
-                BUBBLE_SORT_COPY["bubble_compare"].format(
-                    a=value_at(left_index),
-                    b=value_at(right_index),
-                )
-            )
+            if info.get("will_swap"):
+                messages.append(dialogs["compare_swap"])
+                state_name = "speak"
+            else:
+                messages.append(dialogs["compare_keep"])
+                state_name = "think"
 
         if info.get("pass_completed"):
-            completed_pass = self.state.pass_count
-            if not isinstance(completed_pass, int) or completed_pass <= 0:
-                pass_index = info.get("i")
-                completed_pass = pass_index + 1 if isinstance(pass_index, int) else 1
-            messages.append(BUBBLE_SORT_COPY["bubble_pass"].format(pasada=completed_pass))
-            mood = "good"
-            self.borre_panel.set_state("happy")
+            messages.append(dialogs["pass_done"])
+            state_name = "speak"
 
         if not messages:
-            self._show_intro()
+            self._show_intro(state="idle")
             return
 
-        message_text = "\n".join(messages[:2])
-        if mood is None:
-            self.borre_panel.set_dialog(message_text)
-        else:
-            self.borre_panel.set_dialog(message_text, mood=mood)
-        if info_type not in ("compare", "swap") and not info.get("pass_completed"):
-            self.borre_panel.set_state("speak")
+        message_text = "\n".join(messages)
+        self.borre_panel.set_dialog(message_text)
+        if state_name:
+            self.borre_panel.set_state(state_name)
 
     def _update_buttons_state(self, info: Optional[Dict[str, object]] = None) -> None:
         finished_flag = self.state.finished or (
             info and (info.get("type") == "finished" or info.get("finished"))
         )
-        state_value = "disabled" if finished_flag else "normal"
+        disable = finished_flag and self._ending_stage >= 2
+        state_value = "disabled" if disable else "normal"
         self.step_button.configure(state=state_value)
 
     def tkraise(self, aboveThis=None) -> None:
