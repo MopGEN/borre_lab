@@ -25,6 +25,11 @@ HC_SELECT_BG = "#0B1220"
 HC_SELECT_FG = "#FFFFFF"
 HC_SELECT_BORDER = ACCENT
 
+# Borre panel card tokens
+BORRE_CARD_BG = "#0E1525"
+HC_BORRE_CARD_BG = "#0B1220"
+BORRE_CARD_BORDER = ACCENT
+
 # Corner radii tuned for tactile, rounded components
 RADIUS_SM = 8
 RADIUS_MD = 12
@@ -58,6 +63,8 @@ NORMAL_CONTRAST_THEME = {
     "select_bg": SELECT_BG,
     "select_fg": SELECT_FG,
     "select_border": SELECT_BORDER,
+    "borre_card_bg": BORRE_CARD_BG,
+    "borre_card_border": BORRE_CARD_BORDER,
 }
 
 # High-contrast variant geared for dark-mode accessibility
@@ -77,6 +84,8 @@ HC_THEME = {
     "select_bg": HC_SELECT_BG,
     "select_fg": HC_SELECT_FG,
     "select_border": HC_SELECT_BORDER,
+    "borre_card_bg": HC_BORRE_CARD_BG,
+    "borre_card_border": BORRE_CARD_BORDER,
 }
 
 HIGH_CONTRAST_THEME = HC_THEME.copy()
@@ -150,6 +159,9 @@ __all__ = [
     "HC_SELECT_BG",
     "HC_SELECT_FG",
     "HC_SELECT_BORDER",
+    "BORRE_CARD_BG",
+    "HC_BORRE_CARD_BG",
+    "BORRE_CARD_BORDER",
     "RADIUS_SM",
     "RADIUS_MD",
     "RADIUS_LG",
